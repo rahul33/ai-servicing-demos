@@ -5,5 +5,12 @@
   "title": "Travel Notice",
   "pitch": "Set or update a card travel notice before a trip, and reach a specialist if a card was declined abroad.",
   "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/travel-notice-2026-12-06/travel-notice.apk"
+ },
+ {
+  "slug": "fee-reversal",
+  "date": "2026-12-07",
+  "title": "Fee Reversal",
+  "pitch": "Ask for a fee, such as an overdraft or monthly service fee, to be reviewed.",
+  "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/fee-reversal-2026-12-07/fee-reversal.apk"
  }
 ]
