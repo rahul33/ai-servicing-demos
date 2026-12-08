@@ -12,5 +12,12 @@
   "title": "Fee Reversal",
   "pitch": "Ask for a fee, such as an overdraft or monthly service fee, to be reviewed.",
   "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/fee-reversal-2026-12-07/fee-reversal.apk"
+ },
+ {
+  "slug": "lost-stolen-card",
+  "date": "2026-12-08",
+  "title": "Lost or Stolen Card",
+  "pitch": "Report a lost or stolen debit or credit card, lock it, and order a replacement.",
+  "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/lost-stolen-card-2026-12-08/lost-stolen-card.apk"
  }
 ]
