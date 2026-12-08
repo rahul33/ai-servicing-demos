@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5d34">
+<title>About — Travel Notice demo</title>
+<style>
+/* Nightly demo theme: dark banking settings style. Inline this whole file into <style>. */
+:root{--bg:#0f1312;--card:#222625;--card2:#2c312f;--line:#3a3f3d;--g1:#0b5d34;--g2:#1f7a4a;--accent:#2bb673;--btn:#1f9d5c;--ink:#fff;--mut:#a9b0ad;--warn:#e0a84a;--red:#b8403b}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+a{color:var(--accent)}
+.appbar{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:56px;padding:calc(env(safe-area-inset-top) + 12px) 56px 12px;background:linear-gradient(90deg,var(--g1),var(--g2))}
+.appbar::after{content:"";position:absolute;right:-24px;top:0;width:190px;height:100%;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.13) 38%,rgba(255,255,255,.13) 60%,transparent 60%);pointer-events:none}
+.appbar h1{margin:0;font-size:18px;font-weight:700;text-align:center;z-index:1}
+.back{position:absolute;left:8px;bottom:8px;width:40px;height:40px;border:0;background:none;z-index:1;cursor:pointer}
+.back svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.appbar .about{position:absolute;right:12px;bottom:14px;z-index:1;color:#fff;font-size:12px;opacity:.9}
+.shell{max-width:640px;margin:0 auto}
+.label{font-weight:700;font-size:15px;margin:18px 16px 8px}
+.card{background:var(--card);border-radius:14px;margin:0 12px 12px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:13px 16px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}.row .k{color:var(--mut);min-width:96px}.row b{font-weight:600}
+.sub{color:var(--mut);font-size:13px}
+.ico{width:22px;height:22px;stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:#161a19;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 7px;border:0;background:none;color:var(--mut);font:600 11px system-ui,sans-serif;cursor:pointer}
+.tabs svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabs button[aria-selected="true"]{color:var(--accent)}
+.panel{display:none}.panel.active{display:block}
+.log{height:min(46dvh,420px);min-height:240px;overflow:auto;padding:12px}
+.msg{max-width:88%;margin:0 0 10px;padding:9px 12px;border-radius:14px;background:var(--card2);font-size:14px}
+.msg.user{margin-left:auto;background:#17492f}.msg.flow{border-left:3px solid var(--accent)}
+.msg .who{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin-bottom:2px}
+.composer{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line)}
+.composer input{flex:1;min-width:0;border:1px solid var(--line);background:#181c1b;color:var(--ink);border-radius:10px;padding:10px 12px;font:inherit}
+.btn,.composer button{border:0;border-radius:10px;padding:10px 14px;background:var(--btn);color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer}
+.btn.teal{background:var(--btn)}.btn.ghost{background:none;border:1px solid var(--accent);color:var(--accent)}
+.btn.secondary{background:var(--card2);color:var(--ink)}.btn.hang{background:var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 10px}
+.chips button{border:1px solid var(--accent);background:none;color:var(--accent);border-radius:999px;padding:6px 11px;font-size:12.5px;cursor:pointer}
+.notice{margin:8px 0 2px;background:#1a1e1d;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.notice h3{margin:0 0 6px;font-size:13px}
+.notice dl{display:grid;grid-template-columns:90px 1fr;gap:0;margin:0 0 10px;font-size:13px}
+.notice dt,.notice dd{padding:6px 0;border-top:1px solid var(--line);margin:0}.notice dt{color:var(--mut)}.notice dd{font-weight:600}
+.banner{margin:0 12px 12px;padding:10px 12px;border-radius:12px;background:#2d2616;border:1px solid #5a4a22;color:var(--warn);font-size:13px;display:none}.banner.show{display:block}
+.status{font-size:12.5px;color:var(--mut)}.speech-fallback{color:var(--warn);display:none}.speech-fallback.show{display:inline}
+.callbox{text-align:center;padding:18px 14px}
+.callbox .avatar{width:64px;height:64px;margin:0 auto 8px;border-radius:50%;background:linear-gradient(135deg,var(--g1),var(--g2));display:grid;place-items:center}
+.callbox .avatar svg{width:30px;height:30px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.callbox .pill{display:inline-block;margin:4px 0 10px;padding:2px 10px;border-radius:999px;background:var(--card2);color:var(--accent);font-size:12px}
+.callbox .screen{min-height:84px;padding:10px 12px;border-radius:12px;background:#181c1b;color:#dfe5e2;font-size:14px;text-align:left;margin-bottom:12px}
+.callbox .actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+@media(min-width:900px){
+ body{padding-bottom:24px}
+ .shell{display:grid;grid-template-columns:190px minmax(0,640px);gap:8px;max-width:900px}
+ .tabs{position:static;display:block;background:none;border:0;padding:14px 0}
+ .tabs button{flex-direction:row;gap:10px;width:100%;padding:11px 12px;margin-bottom:4px;border-radius:10px;font-size:14px}
+ .tabs button[aria-selected="true"]{background:var(--card)}
+ .log{height:48dvh}
+}
+body{padding-bottom:24px}.card dl{margin:0}.card dt{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.05em;padding:12px 16px 0}.card dd{margin:2px 0 0;padding:0 16px 12px;border-bottom:1px solid var(--line)}.card ol{margin:0;padding:12px 16px 8px 34px}.card li{margin-bottom:8px}</style>
+</head>
+<body>
+<header class="appbar">
+  <a class="back" href="index.html" aria-label="Back to the demo" style="display:grid;place-items:center"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <h1>About this demo</h1>
+</header>
+<div class="shell" style="display:block">
+<div class="label">The concept</div>
+<div class="card"><dl>
+<dt>Use case</dt><dd>Set or update a card travel notice before a trip, with a path to a specialist if a card was already declined abroad.</dd>
+<dt>Target customer</dt><dd>Debit and credit cardholders planning domestic or international travel.</dd>
+<dt>Channels</dt><dd>Android app, mobile Chrome, desktop Chrome, and an agentic IVR call view (spoken, no keypad menus) with warm handoff and agent assist.</dd>
+<dt>Business value</dt><dd>Fewer declined transactions abroad, fewer “my card was declined” calls, and shorter handle time when trip details are already captured.</dd>
+</dl></div>
+<div class="label">Voice</div>
+<div class="card"><div class="row">In the Android app, speech uses the phone's native speech recognizer and text-to-speech. In Chrome, it uses the Web Speech API after you tap the mic next to the message field. Typing always works.</div></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbor Financial · Servicing demo concepts</title>
+<style>
+:root{--bg:#0f1312;--card:#222625;--card2:#2c312f;--line:#3a3f3d;--g1:#0b5d34;--g2:#1f7a4a;--accent:#2bb673;--btn:#1f9d5c;--ink:#fff;--mut:#a9b0ad}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.appbar{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:64px;padding:calc(env(safe-area-inset-top) + 16px) 20px 16px;background:linear-gradient(90deg,var(--g1),var(--g2))}
+.appbar::after{content:"";position:absolute;right:-24px;top:0;width:190px;height:100%;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.13) 38%,rgba(255,255,255,.13) 60%,transparent 60%);pointer-events:none}
+.appbar h1{margin:0;font-size:20px;font-weight:700;text-align:center;z-index:1}
+main{max-width:760px;margin:0 auto;padding:20px 16px 40px}
+.intro{color:var(--mut);margin:0 0 18px}
+.demo{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin:0 0 14px}
+.demo h2{margin:0 0 6px;font-size:18px}
+.demo p{margin:0 0 14px;color:#dfe5e2}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-block;padding:10px 16px;border-radius:12px;text-decoration:none;font-weight:600;background:var(--btn);color:#fff}
+.btn.secondary{background:var(--card2);border:1px solid var(--line);color:var(--ink)}
+footer{color:var(--mut);font-size:13px;margin-top:24px}
+</style>
+</head>
+<body>
+<header class="appbar"><h1>Harbor Financial · Servicing demo concepts</h1></header>
+<main>
+<p class="intro">Conversational banking customer-servicing concepts. Each demo works in mobile and desktop Chrome and as an Android app, and includes an in-app voice call view. All data is made up.</p>
+<section class="demo">
+  <h2>Travel Notice</h2>
+  <p>Set or update a card travel notice before a trip, and reach a specialist if a card was declined abroad.</p>
+  <div class="actions">
+    <a class="btn" href="travel-notice/">Open demo</a>
+    <a class="btn secondary" href="https://github.com/rahul33/ai-servicing-demos/releases/download/travel-notice-2026-12-06/travel-notice.apk">Android app</a>
+  </div>
+</section>
+<footer>Concept demos with fictional customers and accounts.</footer>
+</main>
+</body>
+</html>
