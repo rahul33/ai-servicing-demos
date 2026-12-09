@@ -1,6 +1,6 @@
 # Servicing demo concepts
 
-Banking customer-servicing conversational AI demo concepts from Harbor Financial (a fictional bank). Everything here uses made-up data.
+Banking customer-servicing conversational AI demo concepts from RP Bank (a fictional bank). Everything here uses made-up data.
 
 ## Demos
 

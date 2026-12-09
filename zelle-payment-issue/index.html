@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0b5d34">
-<title>Zelle Payment Issue — Harbor Financial demo</title>
+<title>Zelle Payment Issue — RP Bank demo</title>
 <style>
 /* Nightly demo theme: dark banking settings style. Inline this whole file into <style>. */
 :root{--bg:#0f1312;--card:#222625;--card2:#2c312f;--line:#3a3f3d;--g1:#0b5d34;--g2:#1f7a4a;--accent:#2bb673;--btn:#1f9d5c;--ink:#fff;--mut:#a9b0ad;--warn:#e0a84a;--red:#b8403b;--kb:0px;--tabbar:56px}
@@ -128,7 +128,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     </section>
 
     <section id="p-ivr" class="panel" role="tabpanel">
-      <div class="label">Agentic IVR · Harbor Financial</div>
+      <div class="label">Agentic IVR · RP Bank</div>
       <div class="card callbox">
         <div class="call-row">
           <button type="button" class="orb" id="orb-ivr" data-state="idle" aria-label="Tap to talk or interrupt"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg></button>
@@ -176,7 +176,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
 <script>
 (function(){
   const TRIP = {dest:"Jordan Lee", dates:"yesterday", cards:"Zelle payment from checking ••2208"};
-  const GREET = "Hi, I'm the Harbor payments assistant. I can help if you sent a Zelle payment to the wrong person and want to ask for it back. Who did you send it to?";
+  const GREET = "Hi, I'm the RP payments assistant. I can help if you sent a Zelle payment to the wrong person and want to ask for it back. Who did you send it to?";
   const CHIPS = [
     ["Jordan Lee, yesterday","I sent a Zelle payment to Jordan Lee yesterday by mistake"],
     ["Check a return request","What's the status of my return request?"],
@@ -190,7 +190,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     ["Yes, request the return","Yes, request the return"],
     ["I'd like a specialist","I'd like a specialist"]
   ];
-  const OTP_ASK = "Thank you for calling Harbor Financial. For your security, this is a recorded line. Please say the one-time code we just sent to your phone ending 4-4-1-9.";
+  const OTP_ASK = "Thank you for calling RP Bank. For your security, this is a recorded line. Please say the one-time code we just sent to your phone ending 4-4-1-9.";
   const AFTER_OTP = "Thanks, you're verified. I'm connecting you to the payments assistant. No return request has been submitted.";
   const AGENT_HI = "Hi, I can help with a Zelle payment sent to the wrong person. Who did you send it to?";
   const CONFIRM = "I've collected a return request for the "+TRIP.cards+" to "+TRIP.dest+", sent "+TRIP.dates+". Do you want me to submit that request? Please say yes or no.";
@@ -502,9 +502,12 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     else if(!VC.active&&VC.state==="speaking") setVState("idle");
   }
   function replaySpeech(){ if(lastSpoken) speak(lastSpoken, true); }
-  function handoff(channel, reason, intent){
+  function handoff(channel, reason, intent, submitted){
     stopHandsFree("Transferred to a specialist. Hands-free ended.",true);
     el("handoff-banner").classList.add("show");
+    el("handoff-banner").textContent = submitted
+      ? "Warm handoff received. The return request was already submitted, confirmation ZP-48291. The recipient has to agree before the money comes back."
+      : "Warm handoff received. Payment details were captured by the assistant. No return request has been submitted yet. Please confirm with the customer before submitting.";
     el("ag-channel").textContent=channel;
     el("ag-reason").textContent=reason;
     el("ag-intent").textContent=intent;
@@ -695,14 +698,16 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     };
     if(/\b(agent|representative|specialist)\b|\b(?:talk|speak) (?:to |with )?(?:a |an )?(?:human|person|someone)\b/.test(t)){
       st.step="handoff";
-      say("I'll connect you to a specialist. I've passed along the payment details already captured. They will confirm with you before any return request is submitted.");
-      handoff(channel, "Customer asked for a live specialist.", st.pending||st.posted?"Zelle return request in progress":"General payments servicing");
+      say(st.posted
+        ? "I'll connect you to a specialist and pass along your return request. It was already submitted, confirmation ZP-48291."
+        : "I'll connect you to a specialist. I've passed along the payment details already captured. They will confirm with you before any return request is submitted.");
+      handoff(channel, "Customer asked for a live specialist.", st.posted?"Return request submitted":"Zelle return request in progress", !!st.posted);
       return;
     }
     if(/scam|fraud|tricked|unauthori[sz]ed|didn'?t authori[sz]e|stolen/.test(t)){
       st.step="handoff";
       say("I'm sorry this happened. If you think this was a scam, I can't reverse the payment myself. I'll warm-transfer you to a specialist with the payment details I have.");
-      handoff(channel, "Possible scam on a Zelle payment. Scam review needed — no automatic refund.", "Scam or unauthorized Zelle payment");
+      handoff(channel, "Possible scam on a Zelle payment. Scam review needed — no automatic refund.", "Scam or unauthorized Zelle payment", !!st.posted);
       return;
     }
     if(/status|where is my return|sent it back|already returned/.test(t) && !st.pending && !st.posted){
@@ -719,7 +724,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
       return;
     }
     if(st.posted && /thank|that's all|thats all|done|bye/.test(t)){
-      say("You're set. Thanks for contacting Harbor.");
+      say("You're set. Thanks for contacting RP.");
       return;
     }
     if(st.step==="heard-dest"){
@@ -913,8 +918,10 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
   function ivrRoute(text){
     const t=text.toLowerCase();
     if(/\b(agent|representative|specialist)\b|\b(?:talk|speak) (?:to |with )?(?:a |an )?(?:human|person|someone)\b/.test(t)){
-      ivrSay("bot","I'll connect you to a specialist and pass along anything already captured. No return request has been submitted.",true);
-      handoff("Agentic IVR","Customer asked for a live specialist during the call.", ivr.posted?"Return request submitted":ivr.dest||ivr.dates?"Zelle return request in progress":"General payments servicing");
+      ivrSay("bot", ivr.posted
+        ? "I'll connect you to a specialist and pass along your return request. It was already submitted, confirmation ZP-48291."
+        : "I'll connect you to a specialist and pass along anything already captured. No return request has been submitted.", true);
+      handoff("Agentic IVR","Customer asked for a live specialist during the call.", ivr.posted?"Return request submitted":"Zelle return request in progress", !!ivr.posted);
       return;
     }
     if(ivr.step==="otp"){
@@ -929,7 +936,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     }
     if(/scam|fraud|tricked|unauthori[sz]ed|didn'?t authori[sz]e|stolen/.test(t)){
       ivrSay("bot","I'm sorry this happened. If you think this was a scam, I can't reverse the payment myself. I'll warm-transfer you to a specialist with the payment details I have.",true);
-      handoff("Agentic IVR","Possible scam on a Zelle payment. Scam review needed — no automatic refund.","Scam or unauthorized Zelle payment");
+      handoff("Agentic IVR","Possible scam on a Zelle payment. Scam review needed — no automatic refund.","Scam or unauthorized Zelle payment", !!ivr.posted);
       return;
     }
     if(ivr.step==="confirm"){
@@ -946,7 +953,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
       return;
     }
     if(ivr.step==="done"){
-      if(/thank|that's all|thats all|done|bye|no/.test(t)) ivrSay("bot","You're set. Thanks for calling Harbor.",true);
+      if(/thank|that's all|thats all|done|bye|no/.test(t)) ivrSay("bot","You're set. Thanks for calling RP.",true);
       else ivrSay("bot","Your return request is already submitted, confirmation ZP-48291. I can connect you to a specialist if you need anything else.",true);
       return;
     }

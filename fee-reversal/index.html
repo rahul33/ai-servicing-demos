@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0b5d34">
-<title>Fee Reversal — Harbor Financial demo</title>
+<title>Fee Reversal — RP Bank demo</title>
 <style>
 /* Nightly demo theme: dark banking settings style. Inline this whole file into <style>. */
 :root{--bg:#0f1312;--card:#222625;--card2:#2c312f;--line:#3a3f3d;--g1:#0b5d34;--g2:#1f7a4a;--accent:#2bb673;--btn:#1f9d5c;--ink:#fff;--mut:#a9b0ad;--warn:#e0a84a;--red:#b8403b;--kb:0px;--tabbar:56px}
@@ -128,7 +128,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     </section>
 
     <section id="p-ivr" class="panel" role="tabpanel">
-      <div class="label">Agentic IVR · Harbor Financial</div>
+      <div class="label">Agentic IVR · RP Bank</div>
       <div class="card callbox">
         <div class="call-row">
           <button type="button" class="orb" id="orb-ivr" data-state="idle" aria-label="Tap to talk or interrupt"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg></button>
@@ -164,7 +164,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
         <div class="row"><span class="k">Intent</span><span id="ag-intent">—</span></div>
         <div class="row"><span class="k">Fee</span><span id="ag-dest">—</span></div>
         <div class="row"><span class="k">Charged</span><span id="ag-dates">—</span></div>
-        <div class="row"><span class="k">Account</span><span>Harbor Checking ••4312</span></div>
+        <div class="row"><span class="k">Account</span><span>RP Checking ••4312</span></div>
       </div>
       <div class="label">Next steps</div>
       <div class="card"><ol id="ag-steps" style="margin:0;padding:12px 16px 12px 34px"><li>Waiting for a handoff.</li></ol></div>
@@ -175,8 +175,8 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
 </div>
 <script>
 (function(){
-  const TRIP = {dest:"$35 overdraft fee", dates:"Dec 2, 2026", cards:"Harbor Checking ••4312"};
-  const GREET = "Hi, I'm the Harbor fee assistant. I can help you request a fee reversal. Which fee are you asking about?";
+  const TRIP = {dest:"$35 overdraft fee", dates:"Dec 2, 2026", cards:"RP Checking ••4312"};
+  const GREET = "Hi, I'm the RP fee assistant. I can help you request a fee reversal. Which fee are you asking about?";
   const CHIPS = [
     ["$35 overdraft fee on Dec 2","I was charged a $35 overdraft fee on December 2"],
     ["Another fee on my account","I see another fee on my account"],
@@ -190,7 +190,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     ["Yes, submit it","Yes, submit the reversal request"],
     ["I'd like a specialist","I'd like a specialist"]
   ];
-  const OTP_ASK = "Thank you for calling Harbor Financial. For your security, this is a recorded line. Please say the one-time code we just sent to your phone ending 4-4-1-9.";
+  const OTP_ASK = "Thank you for calling RP Bank. For your security, this is a recorded line. Please say the one-time code we just sent to your phone ending 4-4-1-9.";
   const AFTER_OTP = "Thanks, you're verified. I'm connecting you to the fee assistant. Nothing has been submitted.";
   const AGENT_HI = "Hi, I can help with a fee reversal request. Which fee are you asking about?";
   const CONFIRM = "I've collected a reversal request for the "+TRIP.dest+" charged "+TRIP.dates+" on "+TRIP.cards+". Do you want me to submit it? Please say yes or no.";
@@ -711,7 +711,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
       return;
     }
     if(st.posted && /thank|that's all|thats all|done|bye/.test(t)){
-      say("You're set. Thanks for calling Harbor.");
+      say("You're set. Thanks for calling RP.");
       return;
     }
     if(st.step==="heard-dest"){
@@ -938,7 +938,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
       return;
     }
     if(ivr.step==="done"){
-      if(/thank|that's all|thats all|done|bye|no/.test(t)) ivrSay("bot","You're set. Thanks for calling Harbor.",true);
+      if(/thank|that's all|thats all|done|bye|no/.test(t)) ivrSay("bot","You're set. Thanks for calling RP.",true);
       else ivrSay("bot","Your request is already submitted, reference FR-48291. I can connect you to a specialist if you need anything else.",true);
       return;
     }

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0b5d34">
-<title>Lost or Stolen Card — Harbor Financial demo</title>
+<title>Lost or Stolen Card — RP Bank demo</title>
 <style>
 /* Nightly demo theme: dark banking settings style. Inline this whole file into <style>. */
 :root{--bg:#0f1312;--card:#222625;--card2:#2c312f;--line:#3a3f3d;--g1:#0b5d34;--g2:#1f7a4a;--accent:#2bb673;--btn:#1f9d5c;--ink:#fff;--mut:#a9b0ad;--warn:#e0a84a;--red:#b8403b;--kb:0px;--tabbar:56px}
@@ -128,7 +128,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     </section>
 
     <section id="p-ivr" class="panel" role="tabpanel">
-      <div class="label">Agentic IVR · Harbor Financial</div>
+      <div class="label">Agentic IVR · RP Bank</div>
       <div class="card callbox">
         <div class="call-row">
           <button type="button" class="orb" id="orb-ivr" data-state="idle" aria-label="Tap to talk or interrupt"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg></button>
@@ -175,8 +175,8 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
 </div>
 <script>
 (function(){
-  const TRIP = {dest:"Harbor Debit ••4312", dates:"yesterday", cards:"a replacement card"};
-  const GREET = "Hi, I'm the Harbor card assistant. I can lock a lost or stolen card and order a replacement. Which card is missing?";
+  const TRIP = {dest:"RP Debit ••4312", dates:"yesterday", cards:"a replacement card"};
+  const GREET = "Hi, I'm the RP card assistant. I can lock a lost or stolen card and order a replacement. Which card is missing?";
   const CHIPS = [
     ["Debit card ending 4312, yesterday","I lost my debit card ending 4312 yesterday"],
     ["Where is my replacement?","Where is my replacement card?"],
@@ -190,7 +190,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     ["Yes, lock the card","Yes, lock the card"],
     ["I'd like a specialist","I'd like a specialist"]
   ];
-  const OTP_ASK = "Thank you for calling Harbor Financial. For your security, this is a recorded line. Please say the one-time code we just sent to your phone ending 4-4-1-9.";
+  const OTP_ASK = "Thank you for calling RP Bank. For your security, this is a recorded line. Please say the one-time code we just sent to your phone ending 4-4-1-9.";
   const AFTER_OTP = "Thanks, you're verified. I'm connecting you to the card assistant. No card has been locked.";
   const AGENT_HI = "Hi, I can help lock a lost or stolen card and order a replacement. Which card is missing?";
   const CONFIRM = "I've collected a request to lock "+TRIP.dest+", last seen "+TRIP.dates+", and to mail "+TRIP.cards+". Do you want me to lock that card? Please say yes or no.";
@@ -651,7 +651,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     let type=null;
     if(tm){
       const k=tm[1].toLowerCase().replace(/\s+/g," ");
-      type={"debit":"Harbor Debit","rewards visa":"Harbor Rewards Visa","credit":"Harbor Credit card","visa":"Harbor Visa","mastercard":"Harbor Mastercard","atm":"Harbor ATM card"}[k];
+      type={"debit":"RP Debit","rewards visa":"RP Rewards Visa","credit":"RP Credit card","visa":"RP Visa","mastercard":"RP Mastercard","atm":"RP ATM card"}[k];
     }
     if(type && last4) return type+" ••"+last4;
     if(type) return type;
@@ -710,7 +710,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
       return;
     }
     if(/replacement/.test(t) && !st.pending && !st.posted){
-      say("I see a replacement for Harbor Debit ••4312 was mailed on Dec 4, 2026, and it should arrive in 5 to 7 business days. If a different card is missing, tell me which card.");
+      say("I see a replacement for RP Debit ••4312 was mailed on Dec 4, 2026, and it should arrive in 5 to 7 business days. If a different card is missing, tell me which card.");
       return;
     }
     if(st.pending && st.step==="confirm" && /yes|yeah|correct|looks right|that's right|thats right|confirm|ok|okay|please do/.test(t)){
@@ -723,7 +723,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
       return;
     }
     if(st.posted && /thank|that's all|thats all|done|bye/.test(t)){
-      say("You're set. Thanks for contacting Harbor.");
+      say("You're set. Thanks for contacting RP.");
       return;
     }
     if(st.step==="heard-dest"){
@@ -950,7 +950,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
       return;
     }
     if(ivr.step==="done"){
-      if(/thank|that's all|thats all|done|bye|no/.test(t)) ivrSay("bot","You're set. Thanks for calling Harbor.",true);
+      if(/thank|that's all|thats all|done|bye|no/.test(t)) ivrSay("bot","You're set. Thanks for calling RP.",true);
       else ivrSay("bot","Your card is already locked, confirmation LS-48291. I can connect you to a specialist if you need anything else.",true);
       return;
     }
@@ -964,7 +964,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
       }
     }
     if(/replacement/.test(t) && !ivr.dest && !ivr.dates){
-      ivrSay("bot","I see a replacement for Harbor Debit ••4312 was mailed on December 4, 2026, and it should arrive in 5 to 7 business days. If a different card is missing, tell me which card.",true);
+      ivrSay("bot","I see a replacement for RP Debit ••4312 was mailed on December 4, 2026, and it should arrive in 5 to 7 business days. If a different card is missing, tell me which card.",true);
       return;
     }
     const slots=parseSlots(text,{allowBare:ivr.step==="intent"||ivr.step==="dest"||ivr.step==="dates"||ivr.step==="heard-dest"||ivr.step==="ask"});

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0b5d34">
-<title>Travel Notice — Harbor Financial demo</title>
+<title>Travel Notice — RP Bank demo</title>
 <style>
 /* Nightly demo theme: dark banking settings style. Inline this whole file into <style>. */
 :root{--bg:#0f1312;--card:#222625;--card2:#2c312f;--line:#3a3f3d;--g1:#0b5d34;--g2:#1f7a4a;--accent:#2bb673;--btn:#1f9d5c;--ink:#fff;--mut:#a9b0ad;--warn:#e0a84a;--red:#b8403b;--kb:0px;--tabbar:56px}
@@ -128,7 +128,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     </section>
 
     <section id="p-ivr" class="panel" role="tabpanel">
-      <div class="label">Agentic IVR · Harbor Financial</div>
+      <div class="label">Agentic IVR · RP Bank</div>
       <div class="card callbox">
         <div class="call-row">
           <button type="button" class="orb" id="orb-ivr" data-state="idle" aria-label="Tap to talk or interrupt"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg></button>
@@ -164,7 +164,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
         <div class="row"><span class="k">Intent</span><span id="ag-intent">—</span></div>
         <div class="row"><span class="k">Destinations</span><span id="ag-dest">—</span></div>
         <div class="row"><span class="k">Dates</span><span id="ag-dates">—</span></div>
-        <div class="row"><span class="k">Cards</span><span>Harbor Debit ••4312 · Rewards Visa ••8891</span></div>
+        <div class="row"><span class="k">Cards</span><span>RP Debit ••4312 · Rewards Visa ••8891</span></div>
       </div>
       <div class="label">Next steps</div>
       <div class="card"><ol id="ag-steps" style="margin:0;padding:12px 16px 12px 34px"><li>Waiting for a handoff.</li></ol></div>
@@ -175,8 +175,8 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
 </div>
 <script>
 (function(){
-  const TRIP = {dest:"United Kingdom and France", dates:"Dec 15–28, 2026", cards:"Harbor Debit ••4312 and Harbor Rewards Visa ••8891"};
-  const GREET = "Hi, I'm the Harbor travel assistant. I can set a travel notice on your cards so they work while you're away. Where are you headed?";
+  const TRIP = {dest:"United Kingdom and France", dates:"Dec 15–28, 2026", cards:"RP Debit ••4312 and RP Rewards Visa ••8891"};
+  const GREET = "Hi, I'm the RP travel assistant. I can set a travel notice on your cards so they work while you're away. Where are you headed?";
   const CHIPS = [
     ["London and Paris, Dec 15–28","London and Paris, December 15 to 28"],
     ["Update an existing notice","I need to update an existing travel notice"],
@@ -190,7 +190,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     ["Yes, place the notice","Yes, place the notice"],
     ["I'd like a specialist","I'd like a specialist"]
   ];
-  const OTP_ASK = "Thank you for calling Harbor Financial. For your security, this is a recorded line. Please say the one-time code we just sent to your phone ending 4-4-1-9.";
+  const OTP_ASK = "Thank you for calling RP Bank. For your security, this is a recorded line. Please say the one-time code we just sent to your phone ending 4-4-1-9.";
   const AFTER_OTP = "Thanks, you're verified. I'm connecting you to the travel assistant. No notice has been posted.";
   const AGENT_HI = "Hi, I can help set or update a travel notice. Where are you headed, or how can I help?";
   const CONFIRM = "I've collected a travel notice for "+TRIP.dest+", "+TRIP.dates+", on "+TRIP.cards+". Do you want me to place that notice? Please say yes or no.";
@@ -680,7 +680,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
     }
     if(/update|existing|change my notice|change the notice/.test(t) && st.step==="ask"){
       st.step="update";
-      say("I see a notice already on file for Mexico, March 2–9, 2027, on your Harbor Rewards Visa ending 8891. What would you like to change?");
+      say("I see a notice already on file for Mexico, March 2–9, 2027, on your RP Rewards Visa ending 8891. What would you like to change?");
       return;
     }
     if(st.step==="update"){
@@ -939,7 +939,7 @@ details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:
       }
     }
     if(/update|existing/.test(t) && !ivr.dest && !ivr.dates){
-      ivrSay("bot","I can help update a notice. I see one on file for Mexico, March 2–9, 2027, on your Harbor Rewards Visa ending 8891. What would you like to change?",true);
+      ivrSay("bot","I can help update a notice. I see one on file for Mexico, March 2–9, 2027, on your RP Rewards Visa ending 8891. What would you like to change?",true);
       return;
     }
     const slots=parseSlots(text,{allowBare:ivr.step==="intent"||ivr.step==="dest"||ivr.step==="dates"||ivr.step==="heard-dest"||ivr.step==="ask"});
