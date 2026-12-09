@@ -19,5 +19,12 @@
   "title": "Lost or Stolen Card",
   "pitch": "Report a lost or stolen debit or credit card, lock it, and order a replacement.",
   "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/lost-stolen-card-2026-12-08/lost-stolen-card.apk"
+ },
+ {
+  "slug": "zelle-payment-issue",
+  "date": "2026-12-09",
+  "title": "Zelle Payment Issue",
+  "pitch": "Report a Zelle payment sent to the wrong person and ask the recipient to return it, with a specialist for suspected scams.",
+  "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/zelle-payment-issue-2026-12-09/zelle-payment-issue.apk"
  }
 ]
