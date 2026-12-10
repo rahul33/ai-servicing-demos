@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0b5d34">
+<title>Tax Documents — RP Bank demo</title>
+<style>
+/* Nightly demo theme: dark banking settings style. Inline this whole file into <style>. */
+:root{--bg:#0f1312;--card:#222625;--card2:#2c312f;--line:#3a3f3d;--g1:#0b5d34;--g2:#1f7a4a;--accent:#2bb673;--btn:#1f9d5c;--ink:#fff;--mut:#a9b0ad;--warn:#e0a84a;--red:#b8403b;--kb:0px;--tabbar:56px}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;height:100dvh;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+body{display:flex;flex-direction:column;overflow:hidden;padding-bottom:var(--kb)}
+a{color:var(--accent)}
+.appbar{position:relative;overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;min-height:56px;padding:calc(env(safe-area-inset-top) + 12px) 56px 12px;background:linear-gradient(90deg,var(--g1),var(--g2))}
+.appbar::after{content:"";position:absolute;right:-24px;top:0;width:190px;height:100%;background:linear-gradient(115deg,transparent 38%,rgba(255,255,255,.13) 38%,rgba(255,255,255,.13) 60%,transparent 60%);pointer-events:none}
+.appbar h1{margin:0;font-size:18px;font-weight:700;text-align:center;z-index:1}
+.back{position:absolute;left:8px;bottom:8px;width:40px;height:40px;border:0;background:none;z-index:1;cursor:pointer}
+.back svg{width:24px;height:24px;stroke:#fff;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.appbar .about{position:absolute;right:12px;bottom:14px;z-index:1;color:#fff;font-size:12px;opacity:.9}
+.shell{flex:1;min-height:0;width:100%;max-width:640px;margin:0 auto;display:flex;flex-direction:column}
+main{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.label{font-weight:700;font-size:15px;margin:10px 16px 6px;flex:none}
+.card{background:var(--card);border-radius:14px;margin:0 12px 8px;overflow:hidden}
+.card.fill{flex:1;min-height:0;display:flex;flex-direction:column}
+.row{display:flex;align-items:center;gap:12px;padding:13px 16px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}.row .k{color:var(--mut);min-width:96px}.row b{font-weight:600}
+.sub{color:var(--mut);font-size:13px}
+.ico{width:22px;height:22px;stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.tabs{flex:none;order:2;display:flex;background:#161a19;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tabs button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 7px;border:0;background:none;color:var(--mut);font:600 11px system-ui,sans-serif;cursor:pointer}
+.tabs svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabs button[aria-selected="true"]{color:var(--accent)}
+.panel{display:none}.panel.active{display:flex;flex-direction:column;flex:1;min-height:0;overflow:auto}
+#p-chat.active,#p-ivr.active{overflow:hidden}
+#p-assist.active{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding-bottom:16px}#p-assist>*{flex:none}
+.log{flex:1;min-height:0;height:auto;overflow:auto;padding:12px;-webkit-overflow-scrolling:touch}
+.msg{position:relative;max-width:88%;margin:0 0 10px;padding:9px 12px;border-radius:14px;background:var(--card2);font-size:14px}
+.msg.user{margin-left:auto;background:#17492f}.msg.flow{border-left:3px solid var(--accent)}
+.msg .who{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin-bottom:2px}
+.msg .replay{flex:none;border:0;background:none;padding:0;width:22px;height:22px;color:var(--mut);cursor:pointer;display:grid;place-items:center}
+.msg .replay svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.msg .replay:hover,.msg .replay:focus{color:var(--accent)}
+.composer{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line);flex:none;background:var(--card)}
+.composer input{flex:1;min-width:0;border:1px solid var(--line);background:#181c1b;color:var(--ink);border-radius:10px;padding:10px 12px;font:inherit}
+.btn,.composer button:not(.micbtn){border:0;border-radius:10px;padding:10px 14px;background:var(--btn);color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer}
+.btn.teal{background:var(--btn)}.btn.ghost{background:none;border:1px solid var(--accent);color:var(--accent)}
+.btn.secondary{background:var(--card2);color:var(--ink)}.btn.hang{background:var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 8px;flex:none}
+.chips button{border:1px solid var(--accent);background:none;color:var(--accent);border-radius:999px;padding:6px 11px;font-size:12.5px;cursor:pointer}
+.notice{margin:8px 0 2px;background:#1a1e1d;border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.notice h3{margin:0 0 6px;font-size:13px}
+.notice dl{display:grid;grid-template-columns:90px 1fr;gap:0;margin:0 0 10px;font-size:13px}
+.notice dt,.notice dd{padding:6px 0;border-top:1px solid var(--line);margin:0}.notice dt{color:var(--mut)}.notice dd{font-weight:600}
+.banner{margin:0 12px 12px;padding:10px 12px;border-radius:12px;background:#2d2616;border:1px solid #5a4a22;color:var(--warn);font-size:13px;display:none}.banner.show{display:block}
+.status{font-size:12.5px;color:var(--mut)}.speech-fallback{color:var(--warn);display:none}.speech-fallback.show{display:inline}
+.dock-status{display:flex;align-items:baseline;gap:8px;padding:6px 14px 0;flex:none;min-height:22px}
+.dock-status .pill{margin:0;padding:1px 8px;font-size:11px}
+.vnote{min-height:0;margin:0;flex:1}
+/* Compact composer mic (messaging-app style) */
+.micbtn{flex:none;width:40px;height:40px;border-radius:50%;border:0;padding:0;display:grid;place-items:center;cursor:pointer;background:var(--card2);color:var(--accent)}
+.micbtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.micbtn[data-state=listening]{background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;animation:pulse 1.4s infinite}
+.micbtn[data-state=thinking]{background:linear-gradient(135deg,#7a5a14,#b8892a);color:#fff}
+.micbtn[data-state=speaking]{background:linear-gradient(135deg,#145a7a,#2b8fb6);color:#fff}
+.micbtn[data-state=idle],.micbtn[data-state=paused],.micbtn[data-state=stopped]{background:var(--card2);color:var(--accent);filter:none}
+/* Compact IVR call header */
+.callbox{text-align:left;padding:10px 12px}
+.callbox .call-row{display:flex;align-items:center;gap:10px}
+.callbox .call-meta{flex:1;min-width:0}
+.callbox .avatar{width:64px;height:64px;margin:0 auto 8px;border-radius:50%;background:linear-gradient(135deg,var(--g1),var(--g2));display:grid;place-items:center}
+.callbox .avatar svg{width:30px;height:30px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.callbox .pill{display:inline-block;margin:0 0 2px;padding:2px 10px;border-radius:999px;background:var(--card2);color:var(--accent);font-size:12px}
+.callbox .actions{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap;flex:none}
+.callbox .actions .btn{padding:8px 12px;font-size:13px}
+.orb{width:48px;height:48px;border-radius:50%;border:0;margin:0;display:grid;place-items:center;cursor:pointer;background:linear-gradient(135deg,var(--g1),var(--g2));flex:none}
+.orb svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.orb[data-state=listening],.micbtn[data-state=listening]{animation:pulse 1.4s infinite}
+.orb[data-state=thinking]{background:linear-gradient(135deg,#7a5a14,#b8892a)}
+.orb[data-state=speaking]{background:linear-gradient(135deg,#145a7a,#2b8fb6)}
+.orb[data-state=idle],.orb[data-state=paused],.orb[data-state=stopped]{filter:grayscale(.55)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(43,182,115,.55)}70%{box-shadow:0 0 0 10px rgba(43,182,115,0)}100%{box-shadow:0 0 0 0 rgba(43,182,115,0)}}
+.pill{display:inline-block;margin:4px 0 8px;padding:3px 12px;border-radius:999px;background:var(--card2);color:var(--accent);font-size:13px;font-weight:600}
+details.diag{flex:none;margin:0 12px 8px}
+details.diag summary{cursor:pointer;padding:10px 16px;font-weight:700}
+details.diag pre{margin:0;padding:8px 16px 12px;white-space:pre-wrap;word-break:break-word;font:11.5px/1.4 ui-monospace,Menlo,monospace;color:var(--mut)}
+@media(min-width:900px){
+ body{padding-bottom:var(--kb)}
+ .shell{display:grid;grid-template-columns:190px minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:8px;max-width:900px}
+ .tabs{order:0;grid-column:1;grid-row:1;position:static;display:block;background:none;border:0;padding:14px 0;align-self:stretch;overflow:auto}
+ .tabs button{flex-direction:row;gap:10px;width:100%;padding:11px 12px;margin-bottom:4px;border-radius:10px;font-size:14px}
+ .tabs button[aria-selected="true"]{background:var(--card)}
+ main{grid-column:2;grid-row:1;min-height:0}
+}
+</style>
+</head>
+<body>
+<header class="appbar">
+  <button type="button" class="back" id="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <h1>Tax Documents</h1>
+  <a class="about" href="about.html">About this demo</a>
+</header>
+<div class="shell">
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" id="t-chat" aria-selected="true" data-tab="chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Chat</button><button type="button" role="tab" id="t-ivr" aria-selected="false" data-tab="ivr"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg>Agentic IVR</button><button type="button" role="tab" id="t-assist" aria-selected="false" data-tab="assist"><svg viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>Agent assist</button>
+  </nav>
+  <main>
+    <section id="p-chat" class="panel active" role="tabpanel">
+      <div class="label">RP tax documents assistant</div>
+      <div class="card fill">
+        <div id="chat-log" class="log" aria-live="polite"></div>
+        <div class="chips" id="chat-chips"></div>
+        <div class="dock-status">
+          <span class="pill" id="chat-state">Idle</span>
+          <span class="status vnote" id="vnote-chat">Tap the mic to talk, or type a message.</span>
+          <span class="status speech-fallback" data-speech-fallback>Couldn't play audio. Tap Replay on the last reply.</span>
+        </div>
+        <form class="composer" id="chat-form">
+          <input id="chat-input" autocomplete="off" placeholder="Type a message…">
+          <button type="button" class="micbtn" id="mic-chat" data-state="idle" aria-label="Start talking"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
+          <button type="submit">Send</button>
+        </form>
+      </div>
+      <details class="card diag" hidden><summary>Diagnostics</summary>
+        <div class="row"><button type="button" class="btn ghost" id="btn-test-voice">Test voice</button><button type="button" class="btn ghost" id="btn-test-tone">Test tone</button><span class="sub">Test voice speaks “Testing voice”. Test tone plays a 0.5 s beep on the media speaker (Android app).</span></div>
+        <pre id="diag-out"></pre><pre id="diag-log"></pre>
+      </details>
+    </section>
+
+    <section id="p-ivr" class="panel" role="tabpanel">
+      <div class="label">Agentic IVR · RP Bank</div>
+      <div class="card callbox">
+        <div class="call-row">
+          <button type="button" class="orb" id="orb-ivr" data-state="idle" aria-label="Tap to talk or interrupt"><svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/></svg></button>
+          <div class="call-meta">
+            <div><span class="pill" id="ivr-state">Idle</span></div>
+            <div class="status vnote" id="vnote-ivr">Tap Start call, then just talk. Tap the button to interrupt.</div>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn teal" id="ivr-start">Start call</button>
+            <button type="button" class="btn hang" id="ivr-end" hidden>End</button>
+          </div>
+        </div>
+        <p class="status speech-fallback" data-speech-fallback style="margin:8px 0 0">Couldn't play audio. Tap Replay on the last reply.</p>
+      </div>
+      <div class="card fill">
+        <div id="ivr-log" class="log" aria-live="polite"></div>
+        <div class="chips" id="ivr-chips"></div>
+        <form class="composer" id="ivr-form"><input id="ivr-input" autocomplete="off" placeholder="Speak, or type if the mic is unavailable…" disabled><button type="submit">Send</button></form>
+      </div>
+    </section>
+
+    <section id="p-assist" class="panel" role="tabpanel">
+      <div class="banner" id="handoff-banner">Warm handoff received. Request details were captured. Nothing has been sent yet. Please confirm with the customer before sending.</div>
+      <div class="label">Customer</div>
+      <div class="card">
+        <div class="row"><span class="k">Name</span><b>Alex Morgan</b></div>
+        <div class="row"><span class="k">Auth</span><span>Verified with a one-time code</span></div>
+        <div class="row"><span class="k">Channel</span><span id="ag-channel">—</span></div>
+        <div class="row"><span class="k">Reason</span><span id="ag-reason">No live handoff yet.</span></div>
+      </div>
+      <div class="label">Request details</div>
+      <div class="card">
+        <div class="row"><span class="k">Intent</span><span id="ag-intent">—</span></div>
+        <div class="row"><span class="k">Document</span><span id="ag-dest">—</span></div>
+        <div class="row"><span class="k">Tax year</span><span id="ag-dates">—</span></div>
+        <div class="row"><span class="k">Delivery</span><span>Secure inbox · mailing address on file</span></div>
+      </div>
+      <div class="label">Next steps</div>
+      <div class="card"><ol id="ag-steps" style="margin:0;padding:12px 16px 12px 34px"><li>Waiting for a handoff.</li></ol></div>
+      <div class="label">Compliance wording</div>
+      <div class="card"><div class="row" id="ag-words">“I can send this form once you confirm the document and tax year. I won’t send anything until you say yes.”</div></div>
+    </section>
+  </main>
+</div>
+<script>
+(function(){
+  const TRIP = {dest:"Form 1099-INT (interest income)", dates:"Tax year 2025", cards:"your secure inbox"};
+  const GREET = "Hi, I'm the RP tax documents assistant. I can send you a tax form or year-end statement. Which document do you need?";
+  const CHIPS = [
+    ["1099-INT for 2025","I need my 1099-INT for 2025"],
+    ["Mortgage interest form","I need my mortgage interest form for last year"],
+    ["The amount looks wrong","The interest amount on my form looks wrong"],
+    ["Talk to an agent","I'd like to talk to an agent"]
+  ];
+  const IVR_CHIPS = [
+    ["4419","4419"],
+    ["My 1099-INT","I need my 1099-INT"],
+    ["Tax year 2025","For 2025"],
+    ["Yes, send it","Yes, send it"],
+    ["I'd like a specialist","I'd like a specialist"]
+  ];
+  const OTP_ASK = "Thank you for calling RP Bank. For your security, this is a recorded line. Please say the one-time code we just sent to your phone ending 4-4-1-9.";
+  const AFTER_OTP = "Thanks, you're verified. I'm connecting you to the tax documents assistant. Nothing has been sent.";
+  const AGENT_HI = "Hi, I can send a tax form or year-end statement. Which document do you need?";
+  const CONFIRM = "I've got the "+TRIP.dest+" for "+TRIP.dates+". Do you want me to send it? Please say yes or no.";
+  const POSTED = "Your "+TRIP.dest+" for "+TRIP.dates+" has been sent. Your reference number is TD-30517.";
+
+  let chat = {step:"ask", pending:false, posted:false, dest:false, dates:false};
+
+  function el(id){return document.getElementById(id)}
+  function addMsg(logId, who, text, extra){
+    const d=document.createElement("div");
+    d.className="msg "+who;
+    const label=who==="user"?"You":"Assistant";
+    const whoEl=document.createElement("div"); whoEl.className="who"; whoEl.textContent=label;
+    d.appendChild(whoEl);
+    const p=document.createElement("div");
+    p.textContent=text;
+    d.appendChild(p);
+    if(extra) d.appendChild(extra);
+    const log=el(logId);
+    if(who==="bot"||who==="flow"){
+      log.querySelectorAll(".replay").forEach(n=>n.remove());
+      const rb=document.createElement("button");
+      rb.type="button"; rb.className="replay"; rb.title="Replay"; rb.setAttribute("aria-label","Replay last reply");
+      rb.innerHTML='<svg viewBox="0 0 24 24"><path d="M11 6L6 10H3v4h3l5 4V6z"/><path d="M16 8.5a5 5 0 010 7M18.5 6a8 8 0 010 12"/></svg>';
+      rb.onclick=()=>{ lastSpoken=text; replaySpeech(); };
+      whoEl.appendChild(rb);
+    }
+    log.appendChild(d);
+    log.scrollTop=log.scrollHeight;
+  }
+  function noticeCard(st,onConfirm,onAgent){
+    const t=tripOf(st||{});
+    const box=document.createElement("div");
+    box.className="notice";
+    box.innerHTML="<h3>Tax document — review before it is sent</h3><dl>"+
+      "<dt>Document</dt><dd>"+esc(t.dest)+"</dd>"+
+      "<dt>Tax year</dt><dd>"+esc(t.dates)+"</dd>"+
+      "<dt>Delivery</dt><dd>"+esc(t.cards)+"</dd>"+
+      "<dt>Status</dt><dd>Not sent — waiting on your confirm</dd></dl>";
+    const row=document.createElement("div");
+    row.style.display="flex";row.style.gap="8px";
+    const c=document.createElement("button");c.type="button";c.className="btn teal";c.textContent="Send document";
+    c.onclick=onConfirm;
+    const a=document.createElement("button");a.type="button";a.className="btn ghost";a.textContent="Talk to an agent";
+    a.onclick=onAgent;
+    row.appendChild(c);row.appendChild(a);box.appendChild(row);
+    return box;
+  }
+  /* ===== Speech shim + hands-free controller (see speech-helper-spec.md) ===== */
+  function cap(){ return window.Capacitor; }
+  function isNative(){
+    const C=cap(); if(!C) return false;
+    try{ if(typeof C.isNativePlatform==="function" && C.isNativePlatform()) return true; }catch(e){}
+    try{ if(typeof C.getPlatform==="function" && C.getPlatform()!=="web") return true; }catch(e){}
+    return false;
+  }
+  function plug(n){
+    const C=cap(); if(!C) return null;
+    try{
+      if(C.Plugins && C.Plugins[n]) return C.Plugins[n];
+      if(typeof C.registerPlugin==="function") return C.registerPlugin(n);
+    }catch(e){ console.warn("plugin resolve failed", n, e); }
+    return null;
+  }
+  function errMsg(e){ if(!e) return "unknown"; if(typeof e==="string") return e; return e.message||e.errorMessage||e.code||String(e); }
+  function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+  const ECHO_MS=500, TURN_CAP=20;
+  const VC={active:false,paused:false,tab:null,onText:null,state:"idle",listening:false,speaking:false,recId:0,srInst:null,
+    silent:0,maxSilent:3,dupes:0,turns:0,lastFinal:"",lastFinalAt:0,lastFinalSeq:-1,speakEnd:0,speakSeq:0,cur:null,listenTimer:null,
+    lastLine:"",lineRepeat:0,logBuf:[],lastEnd:0,cancelAt:0,lastErr:""};
+  const LABELS={idle:"Idle",listening:"Listening…",thinking:"Thinking…",speaking:"Speaking…",paused:"Tap to keep talking",stopped:"Stopped"};
+  function vlog(m){ VC.logBuf.push(new Date().toTimeString().slice(0,8)+" "+m); if(VC.logBuf.length>40) VC.logBuf.shift(); console.log("[voice]",m); const d=el("diag-log"); if(d) d.textContent="Event log:\n"+VC.logBuf.join("\n"); }
+  const HINTS={idle:"Tap the mic to talk, or type a message.",listening:"tap mic to stop",thinking:"",speaking:"tap mic to interrupt",paused:"Tap the mic to keep talking.",stopped:"Tap the mic to talk again."};
+  function setVState(s){
+    VC.state=s; const t=VC.tab||"chat";
+    const mic=el("mic-chat"); if(mic){ mic.dataset.state=(t==="chat")?s:"idle"; mic.setAttribute("aria-label", s==="speaking"?"Tap to interrupt":s==="listening"?"Tap to stop listening":"Start talking"); }
+    const orb=el("orb-ivr"); if(orb) orb.dataset.state=(t==="ivr")?s:"idle";
+    const cs=el("chat-state"); if(cs) cs.textContent=(t==="chat")?(LABELS[s]||s):LABELS.idle;
+    const is_=el("ivr-state"); if(is_) is_.textContent=(t==="ivr")?(LABELS[s]||s):LABELS.idle;
+    const inp=el("chat-input");
+    if(inp && t==="chat"){
+      if(s==="listening") inp.placeholder="Listening… tap mic to stop";
+      else if(s==="speaking") inp.placeholder="Speaking… tap mic to interrupt";
+      else inp.placeholder="Type a message…";
+    }
+    if(t==="chat"){
+      if(s==="listening") vnote("Listening… tap mic to stop");
+      else if(s==="speaking") vnote("Speaking… tap mic to interrupt");
+      else if(s==="thinking") vnote("Thinking…");
+      else if(s==="idle") vnote(HINTS.idle);
+    }else if(t==="ivr"){
+      if(s==="listening") vnote("Listening… tap to stop");
+      else if(s==="speaking") vnote("Speaking… tap to interrupt");
+    }
+  }
+  function vnote(m){ const n=el("vnote-"+(VC.tab==="ivr"?"ivr":"chat")); if(n) n.textContent=m||""; }
+
+  function stopRecognizer(){
+    VC.recId++; VC.listening=false;
+    const r=VC.srInst; VC.srInst=null;
+    if(r){ r.onresult=r.onerror=r.onend=r.onstart=null; try{ r.abort(); }catch(e){ try{ r.stop(); }catch(e2){} } }
+    if(isNative()){ const sr=plug("SpeechRecognition"); try{ sr&&sr.stop&&sr.stop().catch(()=>{}); }catch(e){} }
+  }
+  function cancelSpeech(){
+    const c=VC.cur; if(c){ c.cancelled=true; try{ c.cancel&&c.cancel(); }catch(e){} }
+    if(isNative()) ["NightlyTts","TextToSpeech"].forEach(n=>{ const p=plug(n); try{ p&&p.stop&&p.stop().catch(()=>{}); }catch(e){} });
+    const S=window.speechSynthesis; if(S&&(S.speaking||S.pending)){ try{ S.cancel(); VC.cancelAt=Date.now(); }catch(e){} }
+  }
+  function ensureMic(){ const sr=plug("SpeechRecognition"); if(isNative()&&sr&&sr.requestPermissions) try{ sr.requestPermissions().catch(()=>{}); }catch(e){} }
+
+  /* ---- hands-free lifecycle ---- */
+  function startHandsFree(tab,onText){
+    stopRecognizer(); clearTimeout(VC.listenTimer);
+    Object.assign(VC,{active:true,paused:false,tab,onText,silent:0,dupes:0,turns:0,lastFinal:"",lastFinalAt:0,speakEnd:0});
+    vlog("hands-free start: "+tab); ensureMic(); vnote("Hands-free on. Tap the mic to interrupt."); setVState("idle");
+  }
+  function stopHandsFree(reason,keepSpeech){
+    const was=VC.active; VC.active=false; VC.paused=false; clearTimeout(VC.listenTimer); VC.listenTimer=null; stopRecognizer();
+    if(!keepSpeech){ cancelSpeech(); VC.speaking=false; }
+    if(was||reason){ vlog("hands-free stop: "+(reason||"user")); setVState("stopped"); if(reason) vnote(reason); }
+  }
+  function pauseHandsFree(msg){ VC.paused=true; clearTimeout(VC.listenTimer); VC.listenTimer=null; stopRecognizer(); vlog("paused: "+msg); setVState("paused"); vnote(msg); }
+  function typedInterrupt(){ if(!VC.active) return; cancelSpeech(); VC.speaking=false; stopRecognizer(); clearTimeout(VC.listenTimer); VC.paused=false; VC.silent=0; VC.dupes=0; VC.turns=0; }
+
+  /* ---- tap to interrupt / resume (orb or conversation area) ---- */
+  function orbTap(tab,onText){
+    if(!VC.active||VC.tab!==tab){ startHandsFree(tab,onText); listenOnce(); return; }   // resume after Stop
+    VC.turns=0; VC.dupes=0;
+    if(VC.speaking){ vlog("tap: interrupt"); cancelSpeech(); VC.speaking=false; VC.speakEnd=Date.now(); VC.paused=false; VC.silent=0; clearTimeout(VC.listenTimer); listenOnce(); return; }
+    if(VC.paused){ VC.paused=false; VC.silent=0; vnote("Hands-free on. Tap the mic to interrupt."); listenOnce(); }
+  }
+
+  /* ---- listening: one recognizer at a time, always a fresh start() ---- */
+  function listenAfter(ms){
+    clearTimeout(VC.listenTimer);
+    const w=Math.max(ms,VC.speakEnd+ECHO_MS-Date.now(),VC.lastEnd+250-Date.now(),0);
+    VC.listenTimer=setTimeout(()=>{ VC.listenTimer=null; if(VC.active&&!VC.paused&&!VC.speaking&&!VC.listening) listenOnce(); },w);
+  }
+  function listenOnce(){
+    if(!VC.active||VC.listening||VC.speaking) return;
+    VC.listening=true; const id=++VC.recId; setVState("listening"); vlog("listen #"+id);
+    return isNative()?listenNativeOnce(id):listenWebOnce(id);
+  }
+  function listenWebOnce(id){
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SR){ VC.listening=false; stopHandsFree("Speech recognition isn't available in this browser. Type instead."); return; }
+    let got="", err=null, done=false, wd=null, r;
+    const finish=()=>{ if(done||id!==VC.recId) return; done=true; clearTimeout(wd); VC.srInst=null; VC.listening=false; VC.lastEnd=Date.now(); handleListenEnd(got,err,""); };
+    try{
+      r=new SR(); r.lang="en-US"; r.continuous=false; r.interimResults=false; r.maxAlternatives=1;
+      r.onresult=ev=>{ if(id!==VC.recId) return; for(let i=ev.resultIndex;i<ev.results.length;i++){ if(ev.results[i].isFinal) got=((ev.results[i][0]||{}).transcript||"").trim(); } };
+      r.onerror=ev=>{ if(id!==VC.recId) return; err=(ev&&ev.error)||"error"; vlog("sr error: "+err); setTimeout(finish,1200); };
+      r.onend=()=>{ setTimeout(finish,250); };               // Android Chrome can fire onend before the final result
+      VC.srInst=r; r.start();
+      wd=setTimeout(()=>{ if(!done&&id===VC.recId){ try{ r.stop(); }catch(e){} setTimeout(finish,1500); } },15000);
+    }catch(e){ VC.srInst=null; VC.listening=false; stopHandsFree("Mic couldn't start: "+errMsg(e)); }
+  }
+  function nativeErrKind(e){
+    const m=errMsg(e).toLowerCase();
+    if(/no match|no speech|speech timeout|timeout|error 6|error 7|error 8|busy|didn.?t understand/.test(m)) return "no-speech";
+    if(/permission|denied|insufficient|not.?allowed|error 9/.test(m)) return "not-allowed";
+    return "error";
+  }
+  async function listenNativeOnce(id){
+    const sr=plug("SpeechRecognition"); let got="", err=null, msg="";
+    try{
+      if(!sr||typeof sr.start!=="function") throw new Error("SpeechRecognition plugin missing");
+      if(sr.available && !(await sr.available()).available){ err="error"; msg="speech recognition is not available on this phone"; }
+      else{
+        let p=sr.checkPermissions?await sr.checkPermissions():{speechRecognition:"granted"};
+        if(p.speechRecognition!=="granted"&&sr.requestPermissions) p=await sr.requestPermissions();
+        if(p.speechRecognition!=="granted"){ err="not-allowed"; msg="microphone permission denied"; }
+        else if(id===VC.recId){ const r=await sr.start({language:"en-US",maxResults:1,partialResults:false,popup:false}); got=((r&&r.matches&&r.matches[0])||"").trim(); }
+      }
+    }catch(e){ err=nativeErrKind(e); msg=errMsg(e); }
+    if(id!==VC.recId) return;                                  // stopped/interrupted meanwhile
+    VC.listening=false; VC.lastEnd=Date.now(); handleListenEnd(got,got?null:err,msg);
+  }
+  const WHY={"not-allowed":"Microphone blocked. Allow the mic for this site or app, then tap the orb.","service-not-allowed":"Speech service blocked. Allow the mic, then tap the orb.","aborted":"Listening was aborted.","audio-capture":"No microphone found.","network":"Speech service network error.","language-not-supported":"English speech recognition isn't supported here."};
+  function handleListenEnd(text,err,msg){
+    if(!VC.active) return;
+    if(!text){
+      if(!err||err==="no-speech") return silentCycle();
+      return stopHandsFree((WHY[err]||("Mic stopped ("+err+")."))+(msg?" ["+String(msg).slice(0,90)+"]":""));
+    }
+    const now=Date.now();
+    if(VC.speaking||now<VC.speakEnd+ECHO_MS){ vlog("dropped (echo window): "+text.slice(0,30)); return dropCycle(); }
+    const ours=(lastSpoken||"").trim();
+    if(ours && (text===ours || (text.length>=40 && (ours.includes(text.slice(0,40)) || text.includes(ours.slice(0,40)))))){ vlog("dropped (our own line): "+text.slice(0,30)); return dropCycle(); }
+    if(text===VC.lastFinal&&(now-VC.lastFinalAt<4000||VC.speakSeq===VC.lastFinalSeq)){ vlog("dedupe: "+text.slice(0,30)); return dropCycle(); }
+    VC.lastFinal=text; VC.lastFinalAt=now; VC.lastFinalSeq=VC.speakSeq; VC.silent=0; VC.dupes=0;
+    if(++VC.turns>TURN_CAP) return pauseHandsFree("Paused after many automatic turns. Tap to keep talking.");
+    setVState("thinking"); vlog("heard: "+text.slice(0,40));
+    const before=VC.speakSeq;
+    try{ VC.onText(text); }catch(e){ console.warn("onText failed",e); vlog("onText error: "+errMsg(e)); }
+    if(VC.active&&VC.speakSeq===before&&!VC.speaking&&!VC.listening) listenAfter(ECHO_MS);
+  }
+  function dropCycle(){ if(++VC.dupes>=3) return pauseHandsFree("Heard the same thing repeatedly. Tap to keep talking."); listenAfter(400); }
+  function silentCycle(){ VC.silent++; vlog("silent cycle "+VC.silent+"/"+VC.maxSilent); if(VC.silent>=VC.maxSilent) return pauseHandsFree("Tap to keep talking"); listenAfter(600*VC.silent); }
+
+  /* ---- speaking ---- */
+  let currentUtterance=null, cachedVoice=null, lastSpoken="", resumeTimer=null;
+  function pickVoice(){
+    if(!window.speechSynthesis) return null;
+    const list=speechSynthesis.getVoices()||[];
+    cachedVoice=list.find(v=>v.lang==="en-US")||list.find(v=>(v.lang||"").toLowerCase().startsWith("en"))||list[0]||cachedVoice;
+    return cachedVoice;
+  }
+  if(window.speechSynthesis){ pickVoice(); speechSynthesis.addEventListener("voiceschanged", pickVoice); }
+  function setSpeechFallback(on, reason){
+    document.querySelectorAll("[data-speech-fallback]").forEach(n=>{
+      n.classList.toggle("show", !!on);
+      if(on) n.textContent="Couldn't play audio"+(reason?" ("+String(reason).slice(0,140)+")":"")+". Tap Replay to hear it.";
+    });
+  }
+  function failSpeech(reason){ const r=errMsg(reason); VC.lastErr=r; console.warn("Speech failed:", r, reason); vlog("speech failed: "+r.slice(0,80)); setSpeechFallback(true, r); }
+  function ensureResumeTick(){
+    if(resumeTimer) return;
+    resumeTimer=setInterval(()=>{ try{ if(speechSynthesis.speaking && speechSynthesis.paused) speechSynthesis.resume(); }catch(e){} }, 4000);
+  }
+  async function releaseRecognizer(){
+    const sr=plug("SpeechRecognition"); if(!sr) return;
+    try{ if(sr.removeAllListeners) await sr.removeAllListeners(); }catch(e){}
+    try{ if(sr.stop) await sr.stop(); }catch(e){}              // Android: stop() now destroys the SpeechRecognizer
+    const nt=plug("NightlyTts"); try{ if(nt&&nt.resetAudio) await nt.resetAudio(); }catch(e){}
+    await wait(400);                                           // let the engine leave MODE_IN_COMMUNICATION
+  }
+  async function speakNative(text,cur,errs){
+    const nt=plug("NightlyTts"), ct=plug("TextToSpeech");
+    if(!nt&&!ct) throw new Error("No TTS plugin resolved (NightlyTts/TextToSpeech missing)");
+    await releaseRecognizer();
+    if(cur.cancelled) return;
+    if(nt&&nt.speak){
+      try{ await nt.speak({text,lang:"en-US",rate:1.0,volume:1.0}); return; }
+      catch(e1){ errs.push("NightlyTts: "+errMsg(e1)); if(cur.cancelled) return;
+        try{ await nt.speak({text,rate:1.0,volume:1.0}); return; }catch(e2){ errs.push("NightlyTts(no lang): "+errMsg(e2)); } }
+    }
+    if(cur.cancelled) return;
+    if(ct&&ct.speak){
+      try{ await ct.stop(); }catch(e){}
+      try{ await ct.speak({text,lang:"en-US",rate:1.0,volume:1.0}); return; }
+      catch(e3){ errs.push("TextToSpeech: "+errMsg(e3)); if(cur.cancelled) return; await ct.speak({text,rate:1.0,volume:1.0}); }
+    }else throw new Error(errs.join(" | "));
+  }
+  function speakWeb(text,fromGesture,cur){
+    return new Promise((resolve,reject)=>{
+      const S=window.speechSynthesis;
+      if(!S){ reject(new Error("Web Speech not supported")); return; }
+      let retried=false, settled=false, started=false;
+      const done=(f,v)=>{ if(!settled){ settled=true; clearTimeout(startTimer); f(v); } };
+      const startTimer=setTimeout(()=>{ if(!started&&!settled&&!cur.cancelled){ vlog("web speech did not start in 4s"); try{ S.cancel(); }catch(e){} done(reject,new Error("speech did not start (no voice or audio?)")); } },4000);
+      const begin=()=>{
+        if(cur.cancelled||settled){ done(resolve); return; }
+        pickVoice();
+        const u=new SpeechSynthesisUtterance(text); currentUtterance=u;           // kept so it isn't garbage-collected
+        u.lang=(cachedVoice&&cachedVoice.lang)||"en-US"; try{ if(cachedVoice) u.voice=cachedVoice; }catch(e){ vlog("voice not applied: "+errMsg(e)); } u.rate=1; u.pitch=1;
+        u.onstart=()=>{ started=true; };
+        u.onend=()=>done(resolve);
+        u.onerror=ev=>{
+          const err=(ev&&ev.error)||"speak error";
+          if(cur.cancelled||err==="canceled") return done(resolve);
+          if((err==="interrupted"||err==="not-allowed")&&!retried){ retried=true; vlog("tts "+err+": retry once"); setTimeout(begin,300); return; }
+          done(reject,new Error(err));
+        };
+        try{ S.speak(u); ensureResumeTick(); }catch(e){ done(reject,e); }
+      };
+      const gap=Math.max(0,100-(Date.now()-VC.cancelAt));                         // never speak() right after cancel()
+      if(gap>0) setTimeout(begin,gap);
+      else if(!fromGesture&&(S.speaking||S.pending)){ S.cancel(); VC.cancelAt=Date.now(); setTimeout(begin,100); }
+      else begin();
+    });
+  }
+  async function doSpeak(text,fromGesture,cur){
+    const lim=20000+90*text.length;                                               // generous: a long line must not be cut off early
+    const timed=p=>Promise.race([p,new Promise(r=>setTimeout(()=>{ if(!cur.cancelled) vlog("speak watchdog after "+lim+"ms"); r("timeout"); },lim))]);
+    if(isNative()){
+      const errs=[];
+      try{ await timed(speakNative(text,cur,errs)); return cur.cancelled?"cancelled":"done"; }catch(e){ errs.push(errMsg(e)); }
+      if(cur.cancelled) return "cancelled";
+      if(window.speechSynthesis){ try{ await timed(speakWeb(text,fromGesture,cur)); return "done"; }catch(e){ errs.push("web: "+errMsg(e)); } }
+      else errs.push("web: not supported in this WebView");
+      throw new Error(errs.join(" | "));
+    }
+    await timed(speakWeb(text,fromGesture,cur)); return cur.cancelled?"cancelled":"done";
+  }
+  async function speak(text, fromGesture){
+    lastSpoken=text||"";
+    if(!text) return;
+    if(!fromGesture){                                                              // same assistant line at most twice in a row
+      if(text===VC.lastLine) VC.lineRepeat++; else { VC.lastLine=text; VC.lineRepeat=1; }
+      if(VC.lineRepeat>2){ vlog("repeat guard: not speaking the same line a 3rd time"); setSpeechFallback(true,"same line skipped (repeat guard)"); VC.speakEnd=Date.now(); if(VC.active) pauseHandsFree("Same reply again. Tap to keep talking."); return; }
+    }else{ VC.lastLine=text; VC.lineRepeat=1; }
+    cancelSpeech();
+    const id=++VC.speakSeq; VC.speaking=true;
+    clearTimeout(VC.listenTimer); VC.listenTimer=null; stopRecognizer();           // never keep the recognizer running while speaking
+    setVState("speaking"); setSpeechFallback(false);
+    const cur={id,cancelled:false,cancel:null}; VC.cur=cur;
+    const cancelled=new Promise(r=>{ cur.cancel=()=>r("cancelled"); });
+    const t0=Date.now(); let res="done";
+    try{ res=(await Promise.race([doSpeak(text,fromGesture,cur),cancelled]))||"done"; }
+    catch(e){ res="failed"; failSpeech(e); }
+    if(res==="done"&&Date.now()-t0<200&&text.length>25) vlog("speak resolved suspiciously fast ("+(Date.now()-t0)+"ms)");
+    vlog("speak "+res+" "+(Date.now()-t0)+"ms: "+text.slice(0,28));
+    if(id!==VC.speakSeq) return;                                                   // a newer utterance owns the state
+    VC.cur=null; VC.speaking=false; VC.speakEnd=Date.now();
+    if(res==="cancelled") return;                                                  // tap/stop decides what happens next
+    if(VC.active&&!VC.paused){ setVState("thinking"); listenAfter(ECHO_MS); }
+    else if(!VC.active&&VC.state==="speaking") setVState("idle");
+  }
+  function replaySpeech(){ if(lastSpoken) speak(lastSpoken, true); }
+  function handoff(channel, reason, intent){
+    stopHandsFree("Transferred to a specialist. Hands-free ended.",true);
+    el("handoff-banner").classList.add("show");
+    el("ag-channel").textContent=channel;
+    el("ag-reason").textContent=reason;
+    el("ag-intent").textContent=intent;
+    el("ag-dest").textContent=TRIP.dest;
+    el("ag-dates").textContent=TRIP.dates;
+    el("ag-steps").innerHTML="<li>Confirm the document, tax year, and delivery method with the customer.</li><li>If the customer says a figure is wrong, review for a corrected form — do not edit amounts.</li><li>Only after the customer confirms verbally or on screen, send the document.</li><li>Read back the reference number to the customer.</li>";
+    showTab("assist");
+  }
+
+  /* ---- open-ended slot capture (document + tax year); no LLM ---- */
+  const DOCS=[["1099-int","Form 1099-INT (interest income)"],["1099 int","Form 1099-INT (interest income)"],["interest income","Form 1099-INT (interest income)"],["interest statement","Form 1099-INT (interest income)"],["1098-e","Form 1098-E (student loan interest)"],["student loan interest","Form 1098-E (student loan interest)"],["1098","Form 1098 (mortgage interest)"],["mortgage interest","Form 1098 (mortgage interest)"],["1099-r","Form 1099-R (retirement distributions)"],["1099 r","Form 1099-R (retirement distributions)"],["1099-div","Form 1099-DIV (dividends)"],["dividend","Form 1099-DIV (dividends)"],["1099-b","Form 1099-B (brokerage proceeds)"],["1099-sa","Form 1099-SA (HSA distributions)"],["1099-q","Form 1099-Q (education account)"],["year-end","Year-end account summary"],["year end","Year-end account summary"],["annual summary","Year-end account summary"]];
+  const DOC_WORD=/\b(1099[-\s]?[a-z]{0,3}|1098(?:[-\s]?[a-z])?|w-?2|w-?9|tax (?:form|document|doc|statement|paper)s?|statements?|forms?|documents?|summary|letter|certificate|schedule|interest|dividends?)\b/i;
+  const PERIOD_WORD=/\b(?:for|from|in|of)\s+(?:the\s+)?(?:tax\s+)?(?:year\s+)?(?:20\d\d|last year|this year|prior year|previous year)|\b20\d\d\b|\b(?:last|this|prior|previous) (?:tax )?year\b/i;
+  function esc(s){ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+  function titleCase(s){ return String(s||"").trim().replace(/\s+/g," ").split(" ").map(w=>w?w.charAt(0).toUpperCase()+w.slice(1):w).join(" "); }
+  function isGreetingOrAck(text){
+    return /^\s*(?:(?:hi|hello|hey)[ ,]+)?(hi|hello|hey|yo|test|testing|can you hear me|are you there|you there|thanks|thank you|ok|okay)\b[\s?!.,]*$/i.test(String(text||"").trim()) || /^\s*(can you hear me|are you there|hello there)[\s?!.]*$/i.test(String(text||"").trim());
+  }
+  function parseDates(text){
+    const s=String(text||"");
+    let m=s.match(/\b(20\d\d)\b/); if(m) return "Tax year "+m[1];
+    m=s.match(/\b(last|prior|previous) (?:tax )?year\b/i); if(m) return "Tax year 2025";
+    m=s.match(/\bthis (?:tax )?year\b/i); if(m) return "Tax year 2026 (year to date)";
+    return null;
+  }
+  function parseDocs(text, allowBare){
+    const s=String(text||"").toLowerCase();
+    const out=[];
+    DOCS.forEach(([k,v])=>{ if(s.indexOf(k)>=0 && !out.includes(v)) out.push(v); });
+    if(out.length) return out;
+    let m=String(text||"").match(/\b(?:need|want|get|send(?: me)?|request|looking for|find|download|copy of|my)\s+(?:a |an |the |my |some )?([^,.?!]{3,60}?)(?:\s+(?:for|from|in|of|please)\b|[,.?!]|$)/i);
+    if(m && DOC_WORD.test(m[1])) return [titleCase(m[1].replace(/\s+/g," ").trim())];
+    m=String(text||"").match(DOC_WORD);
+    if(m){ const cut=String(text).search(PERIOD_WORD); const head=(cut>0?String(text).slice(0,cut):String(text)).replace(/^(i(?:'d| would)? (?:need|want|like)|please|can you (?:send|get)|send me)\s+(?:a |an |the |my )?/i,"").replace(/[?!.,;:]+$/,"").trim(); if(head.length>2&&head.length<70) return [titleCase(head)]; }
+    return out;
+  }
+  function parseSlots(text, opts){
+    const allowBare=!!(opts&&opts.allowBare);
+    const docs=parseDocs(text, allowBare);
+    return {dest:docs[0]||null, dates:parseDates(text)||null, greeting:isGreetingOrAck(text), places:docs};
+  }
+  function tripOf(st){ return {dest:st.dest||TRIP.dest, dates:st.dates||TRIP.dates, cards:TRIP.cards}; }
+  function askDates(st){
+    if(st._askedDates) return "I already have the "+st.dest+". Which tax year do you need it for?";
+    st._askedDates=true;
+    return "Got it, the "+st.dest+". Which tax year do you need it for?";
+  }
+  function askDest(st){
+    if(st._askedDest) return "I still need to know which document you want for "+st.dates+". Which form or statement is it?";
+    st._askedDest=true;
+    return "I have "+st.dates+". Which tax form or statement do you need?";
+  }
+  window.__parseSlots=parseSlots;
+  function route(text, st, channel, logId, voiceOut){
+    const t=text.toLowerCase();
+    const say=(msg, extra)=>{ addMsg(logId,"bot",msg,extra); if(voiceOut) speak(msg); };
+    if(/agent|human|representative|specialist|person|someone/.test(t)){
+      st.step="handoff";
+      say("I'll connect you to a specialist. I've passed along the request details already captured. They will confirm with you before anything is sent.");
+      handoff(channel, "Customer asked for a live specialist.", st.pending||st.posted?"Tax document request in progress":"General tax document servicing");
+      return;
+    }
+    if(/incorrect|wrong amount|looks wrong|error|mistake|corrected|doesn't match|doesnt match|not mine|didn't earn/.test(t)){
+      st.step="handoff";
+      say("I'm sorry about that. I can't change tax figures myself. I'll warm-transfer you to a specialist with the details I have, and they can review a possible corrected form.");
+      handoff(channel, "Customer reports a possible error on a tax form. Needs review for a corrected form.", "Tax form correction");
+      return;
+    }
+    if(st.pending && st.step==="confirm" && /yes|yeah|correct|looks right|that's right|thats right|confirm|ok|okay|please do|send it/.test(t)){ confirmNotice(st,channel,logId,voiceOut); return; }
+    if(st.pending && st.step==="confirm" && /no|wrong|change|edit|not right/.test(t)){
+      st.step="ask";st.pending=false;st.dest=false;st.dates=false;st.heard=null;st._askedDates=false;st._askedDest=false;
+      say("No problem — nothing was sent. Tell me which document and tax year you'd like, and I'll show a new summary for you to confirm.");
+      return;
+    }
+    if(st.posted && /thank|that's all|thats all|done|bye/.test(t)){ say("You're all set. Have a great day."); return; }
+    if(st.step==="heard-dest"){
+      if(/^(yes|yeah|yep|yup|correct|that's right|thats right|it is|that's it|thats it|ok|okay)\b/i.test(t)){
+        st.dest=st.heard?titleCase(st.heard):st.dest; st.heard=null; st.step=st.dates?"confirm":"dates";
+      }else if(/^(no|nope|wrong|not really)\b/i.test(t)){
+        st.heard=null; st.step="dest";
+        say("Okay, which tax form or statement do you need?");
+        return;
+      }
+    }
+    const slots=parseSlots(text,{allowBare:st.step==="ask"||st.step==="dest"||st.step==="intent"||st.step==="heard-dest"||st.step==="dates"});
+    if(slots.dest) st.dest=slots.dest;
+    if(slots.dates) st.dates=slots.dates;
+    if(st.dest && st.dates){
+      st.pending=true;st.step="confirm"; st.heard=null;
+      const tr=tripOf(st);
+      say("I'll prepare the "+tr.dest+" for "+tr.dates+" and send it to "+tr.cards+". Does that look right? I'll send it once you confirm.", noticeCard(st,()=>confirmNotice(st,channel,logId,voiceOut),()=>route("talk to an agent",st,channel,logId,voiceOut)));
+      return;
+    }
+    if(st.dest && !st.dates){ st.step="dates"; st.heard=null; say(askDates(st)); return; }
+    if(st.dates && !st.dest){ st.step="dest"; st.heard=null; say(askDest(st)); return; }
+    if(slots.greeting || isGreetingOrAck(text)){
+      say("Yes, I can hear you. I can send you a tax form or year-end statement once I know which one. What do you need?");
+      return;
+    }
+    st.step="heard-dest"; st.heard=text.trim();
+    say("I heard '"+st.heard+"'. Is that the document you need?");
+  }
+  function confirmNotice(st,channel,logId,voiceOut){
+    st.pending=false;st.posted=true;st.step="done";
+    const tr=tripOf(st);
+    const msg="Your "+tr.dest+" for "+tr.dates+" has been sent to "+tr.cards+". Your reference number is TD-30517. If anything on the form looks wrong, I can connect you to a specialist.";
+    addMsg(logId,"bot",msg);
+    if(voiceOut) speak(msg);
+  }
+
+  function showTab(name){
+    if(name==="voice") name="chat";
+    document.querySelectorAll(".panel").forEach(p=>p.classList.remove("active"));
+    document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===name?"true":"false"));
+    el("p-"+name).classList.add("active");
+    if(VC.active&&VC.tab!==name) stopHandsFree("Left the "+VC.tab+" tab. Hands-free ended.");
+  }
+  document.querySelectorAll(".tabs button").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
+
+  function startChat(){
+    el("chat-log").innerHTML="";
+    addMsg("chat-log","bot",GREET);
+    const chips=el("chat-chips");chips.innerHTML="";
+    CHIPS.forEach(([label,val])=>{
+      const b=document.createElement("button");b.type="button";b.textContent=label;
+      b.onclick=()=>{el("chat-input").value=val;el("chat-form").requestSubmit();};
+      chips.appendChild(b);
+    });
+  }
+  el("chat-form").addEventListener("submit",e=>{
+    e.preventDefault();
+    const v=el("chat-input").value.trim();
+    if(!v) return;
+    addMsg("chat-log","user",v);
+    el("chat-input").value="";
+    if(VC.active&&VC.tab==="chat") typedInterrupt();
+    route(v,chat,"Chat","chat-log", !!(VC.active&&VC.tab==="chat"));
+  });
+  startChat();
+
+  const chatHeard=v=>{ addMsg("chat-log","user",v); route(v,chat,"Chat","chat-log",true); };
+  function startChatVoice(){                                 // user gesture: unlocks audio, then hands-free
+    startHandsFree("chat",chatHeard);
+    speak(lastSpoken||GREET,true);
+  }
+  function onMicTap(){
+    if(!VC.active||VC.tab!=="chat"){ startChatVoice(); return; }
+    if(VC.speaking){ orbTap("chat",chatHeard); return; }     // interrupt and start listening
+    if(VC.listening||VC.state==="listening"){ stopHandsFree("Stopped. Tap the mic to talk again."); return; }
+    orbTap("chat",chatHeard);                                // resume if paused / idle
+  }
+  function bindMic(btn){
+    let hold=0, long=false;
+    const clear=()=>{ if(hold){ clearTimeout(hold); hold=0; } };
+    btn.addEventListener("pointerdown",e=>{
+      if(e.button!=null&&e.button!==0) return;
+      long=false;
+      hold=setTimeout(()=>{ long=true; hold=0; if(VC.active&&VC.tab==="chat") stopHandsFree("Stopped. Tap the mic to talk again."); },550);
+    });
+    btn.addEventListener("pointerup",clear);
+    btn.addEventListener("pointercancel",clear);
+    btn.addEventListener("click",e=>{
+      if(long){ long=false; e.preventDefault(); return; }
+      onMicTap();
+    });
+    btn.addEventListener("contextmenu",e=>e.preventDefault());
+  }
+  bindMic(el("mic-chat"));
+  /* ---- Diagnostics: Test voice (speaks inside the tap, then lists engine facts) ---- */
+  async function runDiag(){
+    const box=el("diag-out"), L=[]; const put=(k,v)=>{ L.push(k+": "+v); box.textContent=L.join("\n"); };
+    if(VC.active) stopHandsFree("Diagnostics test");
+    const nat=isNative(), nt=plug("NightlyTts"), ct=plug("TextToSpeech"), sr=plug("SpeechRecognition");
+    put("isNativePlatform",nat); put("getPlatform",cap()&&cap().getPlatform?cap().getPlatform():"n/a (no Capacitor)");
+    put("plugin NightlyTts resolved",!!nt); put("plugin TextToSpeech resolved",!!ct); put("plugin SpeechRecognition resolved",!!sr);
+    put("web speechSynthesis",window.speechSynthesis?("yes, voices="+(speechSynthesis.getVoices()||[]).length):"no");
+    put("web SpeechRecognition",!!(window.SpeechRecognition||window.webkitSpeechRecognition));
+    let sp=null;
+    try{
+      if(nat&&nt&&nt.speak){
+        // Destroy the recognizer (not just stop it) so it releases call routing, then speak.
+        // Android TTS does not need a user-activation gesture; web still speaks inside the click.
+        sp=releaseRecognizer().then(()=>nt.speak({text:"Testing voice",lang:"en-US"})).then(r=>"resolved "+JSON.stringify(r));
+      }else if(nat&&ct&&ct.speak){
+        sp=releaseRecognizer().then(()=>ct.speak({text:"Testing voice",lang:"en-US",rate:1.0,volume:1.0})).then(()=>"resolved (community TextToSpeech)");
+      }else if(window.speechSynthesis){
+        const u=new SpeechSynthesisUtterance("Testing voice"); u.lang="en-US"; currentUtterance=u;
+        sp=new Promise((res,rej)=>{ u.onend=()=>res("ended"); u.onerror=e=>rej(new Error((e&&e.error)||"error")); setTimeout(()=>res("no end event after 6s"),6000); });
+        speechSynthesis.speak(u);
+      }
+    }catch(e){ sp=Promise.reject(e); }
+    const jobs=[];
+    if(ct){
+      if(ct.getSupportedLanguages) jobs.push(ct.getSupportedLanguages().then(r=>{ const l=(r&&r.languages)||[]; put("community languages",l.length+", en-US present: "+l.some(x=>/^en[-_]US$/i.test(x))); },e=>put("community languages error",errMsg(e))));
+      if(ct.getSupportedVoices) jobs.push(ct.getSupportedVoices().then(r=>put("community voices",((r&&r.voices)||[]).length),e=>put("community voices error",errMsg(e))));
+      if(ct.isLanguageSupported) jobs.push(ct.isLanguageSupported({lang:"en-US"}).then(r=>put("isLanguageSupported en-US",JSON.stringify(r)),e=>put("isLanguageSupported error",errMsg(e))));
+    }
+    if(sr&&sr.available) jobs.push(sr.available().then(r=>put("SpeechRecognition.available",JSON.stringify(r)),e=>put("SpeechRecognition.available error",errMsg(e))));
+    if(nt&&nt.info) jobs.push(nt.info().then(i=>put("NightlyTts.info (before speak)",JSON.stringify(i)),e=>put("NightlyTts.info error",errMsg(e))));
+    await Promise.allSettled(jobs);
+    if(sp){
+      try{ put("speak result", await sp); }
+      catch(e){ put("speak ERROR", errMsg(e)); }
+    }else put("speak","no TTS path available");
+    if(nt&&nt.info){
+      try{
+        const i=await nt.info();
+        put("NightlyTts.info (after speak)",JSON.stringify(i));
+        if(i&&i.lastSpeak) put("lastSpeak",JSON.stringify(i.lastSpeak));
+        if(i) put("audio", "mode="+i.audioModeName+" speakerphone="+i.isSpeakerphoneOn+" commDevice="+i.communicationDevice+" focusGranted="+i.focusGranted+" STREAM_MUSIC="+i.streamMusicVolume);
+      }catch(e){ put("NightlyTts.info after error",errMsg(e)); }
+    }
+    put("last speech error",VC.lastErr||"none");
+  }
+  async function runTone(){
+    const box=el("diag-out"), L=box.textContent?box.textContent.split("\n"):[]; const put=(k,v)=>{ L.push(k+": "+v); box.textContent=L.join("\n"); };
+    if(VC.active) stopHandsFree("Diagnostics test tone");
+    const nt=plug("NightlyTts");
+    if(!isNative()||!nt||!nt.testTone){ put("test tone","only available in the Android app"); return; }
+    try{ await releaseRecognizer(); }catch(e){}
+    try{
+      const r=await nt.testTone();
+      put("test tone result",JSON.stringify(r));
+      put("tone audio", "mode="+r.audioModeName+" speakerphone="+r.isSpeakerphoneOn+" commDevice="+r.communicationDevice+" focusGranted="+r.focusGranted+" STREAM_MUSIC="+r.streamMusicVolume+" method="+r.method);
+    }catch(e){ put("test tone ERROR", errMsg(e)); }
+  }
+  el("btn-test-voice").onclick=runDiag;
+  el("btn-test-tone").onclick=runTone;
+
+  /* Agentic IVR */
+  let ivr={step:"otp", dest:false, dates:false, posted:false, started:false};
+  function setIvrRunning(on){
+    el("ivr-start").hidden=!!on;
+    el("ivr-end").hidden=!on;
+    el("ivr-input").disabled=!on;
+  }
+  function ivrSay(who, text, doSpeak, fromGesture, speakText){
+    addMsg("ivr-log", who, text);
+    if(doSpeak) speak(speakText||text, !!fromGesture);
+  }
+  function ivrEnsure(doSpeak, fromGesture){
+    if(ivr.started) return;
+    ivr.started=true;
+    setIvrRunning(true);
+    el("ivr-log").innerHTML="";
+    ivr.step="otp";ivr.dest=false;ivr.dates=false;ivr.posted=false;ivr.heard=null;ivr._askedDates=false;ivr._askedDest=false;
+    ivrSay("flow", OTP_ASK, !!doSpeak, !!fromGesture);
+    const chips=el("ivr-chips");chips.innerHTML="";
+    IVR_CHIPS.forEach(([label,val])=>{
+      const b=document.createElement("button");b.type="button";b.textContent=label;
+      b.onclick=()=>{el("ivr-input").value=val;el("ivr-form").requestSubmit();};
+      chips.appendChild(b);
+    });
+  }
+  function ivrRoute(text){
+    const t=text.toLowerCase();
+    if(/agent|human|representative|specialist|person|someone/.test(t)){
+      ivrSay("bot","I'll connect you to a specialist and pass along anything already captured. Nothing has been sent yet.",true);
+      handoff("Agentic IVR","Customer asked for a live specialist during the call.", ivr.posted?"Tax document sent":ivr.dest||ivr.dates?"Tax document request in progress":"General tax document servicing");
+      return;
+    }
+    if(ivr.step==="otp"){
+      if(/\b4419\b/.test(t) || /four four one nine|four-four-one-nine/.test(t)){
+        ivrSay("flow", AFTER_OTP, false);
+        ivr.step="intent";
+        ivrSay("bot", AGENT_HI, true, false, AFTER_OTP+" "+AGENT_HI);
+      }else{
+        ivrSay("flow","I didn't catch a valid code. Please say the four-digit one-time code sent to your phone ending 4-4-1-9. I can't continue until you're verified.",true);
+      }
+      return;
+    }
+    if(/incorrect|wrong amount|looks wrong|error|mistake|corrected|doesn't match|doesnt match|not mine/.test(t)){
+      ivrSay("bot","I'm sorry about that. I can't change tax figures myself. I'll warm-transfer you to a specialist who can review a corrected form.",true);
+      handoff("Agentic IVR","Customer reports a possible error on a tax form. Needs review for a corrected form.","Tax form correction");
+      return;
+    }
+    if(ivr.step==="confirm"){
+      if(/yes|yeah|correct|looks right|that's right|thats right|confirm|ok|okay|please do|send it/.test(t)){
+        ivr.posted=true;ivr.step="done";
+        const tr=tripOf(ivr);
+        ivrSay("flow", "Your "+tr.dest+" for "+tr.dates+" has been sent to "+tr.cards+". Your reference number is TD-30517. Is there anything else I can help with?", true);
+      }else if(/no|wrong|change|edit|not right/.test(t)){
+        ivr.step="intent";ivr.dest=false;ivr.dates=false;ivr.heard=null;ivr._askedDates=false;ivr._askedDest=false;
+        ivrSay("bot","No problem — nothing was sent. Tell me which document and tax year you'd like.",true);
+      }else{
+        ivrSay("flow","Please say yes to send it, or no to change it.",true);
+      }
+      return;
+    }
+    if(ivr.step==="done"){
+      if(/thank|that's all|thats all|done|bye|no/.test(t)) ivrSay("bot","You're all set. Have a great day.",true);
+      else ivrSay("bot","Your document is already on its way, reference TD-30517. I can connect you to a specialist if you need anything else.",true);
+      return;
+    }
+    if(ivr.step==="heard-dest"){
+      if(/^(yes|yeah|yep|yup|correct|that's right|thats right|it is|that's it|ok|okay)\b/i.test(t)){
+        ivr.dest=ivr.heard?titleCase(ivr.heard):ivr.dest; ivr.heard=null; ivr.step=ivr.dates?"confirm":"dates";
+      }else if(/^(no|nope|wrong|not really)\b/i.test(t)){
+        ivr.heard=null; ivr.step="intent";
+        ivrSay("bot","Okay, which tax form or statement do you need?",true);
+        return;
+      }
+    }
+    const slots=parseSlots(text,{allowBare:ivr.step==="intent"||ivr.step==="dest"||ivr.step==="dates"||ivr.step==="heard-dest"||ivr.step==="ask"});
+    if(slots.dest) ivr.dest=slots.dest;
+    if(slots.dates) ivr.dates=slots.dates;
+    if(ivr.dest && ivr.dates){
+      ivr.step="confirm"; ivr.heard=null;
+      const tr=tripOf(ivr);
+      ivrSay("flow", "I've got the "+tr.dest+" for "+tr.dates+", to be sent to "+tr.cards+". Do you want me to send it? Please say yes or no.", true);
+      return;
+    }
+    if(ivr.dest && !ivr.dates){ ivr.step="dates"; ivr.heard=null; ivrSay("bot", askDates(ivr), true); return; }
+    if(ivr.dates && !ivr.dest){ ivr.step="dest"; ivr.heard=null; ivrSay("bot", askDest(ivr), true); return; }
+    if(slots.greeting || isGreetingOrAck(text)){
+      ivrSay("bot","Yes, I can hear you. I can send a tax form or year-end statement once I know which one. What do you need?",true);
+      return;
+    }
+    ivr.step="heard-dest"; ivr.heard=text.trim();
+    ivrSay("bot","I heard '"+ivr.heard+"'. Is that the document you need?",true);
+  }
+  function ivrUser(text){
+    addMsg("ivr-log","user",text);
+    ivrRoute(text);
+  }
+  el("ivr-form").addEventListener("submit",e=>{
+    e.preventDefault();
+    const v=el("ivr-input").value.trim();
+    if(!v) return;
+    el("ivr-input").value="";
+    if(!ivr.started){ el("vnote-ivr").textContent="Tap Start call first."; return; }
+    typedInterrupt();
+    ivrUser(v);
+  });
+  el("ivr-start").onclick=()=>{
+    startHandsFree("ivr",ivrUser);
+    ivr.started=false;
+    ivrEnsure(true, true);
+  };
+  el("orb-ivr").onclick=()=>{ if(!ivr.started) el("ivr-start").click(); else orbTap("ivr",ivrUser); };
+  el("ivr-log").addEventListener("click",()=>{ if(ivr.started&&VC.tab==="ivr"&&(VC.speaking||VC.paused)) orbTap("ivr",ivrUser); });
+  el("ivr-end").onclick=()=>{
+    stopHandsFree("Call ended.");
+    ivr.started=false;
+    setIvrRunning(false);
+    el("ivr-log").innerHTML="";
+    el("ivr-chips").innerHTML="";
+    el("vnote-ivr").textContent="Tap Start call, then just talk. Tap the button to interrupt.";
+    VC.tab="ivr"; setVState("idle");
+  };
+
+  el("back").onclick=()=>showTab("chat");
+  setVState("idle");
+  if(location.hash==="#ivr"||location.hash==="#voice") showTab(location.hash==="#ivr"?"ivr":"chat");
+  function fitKeyboard(){
+    const vv=window.visualViewport; if(!vv) return;
+    const gap=Math.max(0, Math.round(window.innerHeight-vv.height-vv.offsetTop));
+    document.body.style.setProperty("--kb", gap+"px");
+  }
+  if(window.visualViewport){
+    visualViewport.addEventListener("resize",fitKeyboard);
+    visualViewport.addEventListener("scroll",fitKeyboard);
+    fitKeyboard();
+  }
+})();
+</script>
+</body>
+</html>

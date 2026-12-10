@@ -26,5 +26,12 @@
   "title": "Zelle Payment Issue",
   "pitch": "Report a Zelle payment sent to the wrong person and ask the recipient to return it, with a specialist for suspected scams.",
   "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/zelle-payment-issue-2026-12-09/zelle-payment-issue.apk"
+ },
+ {
+  "slug": "tax-document-request",
+  "date": "2026-12-10",
+  "title": "Tax Documents",
+  "pitch": "",
+  "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/tax-document-request-2026-12-10/tax-document-request.apk"
  }
 ]
