@@ -33,5 +33,12 @@
   "title": "Tax Documents",
   "pitch": "",
   "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/tax-document-request-2026-12-10/tax-document-request.apk"
+ },
+ {
+  "slug": "seasonal-address",
+  "date": "2026-12-11",
+  "title": "Seasonal Address",
+  "pitch": "",
+  "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/seasonal-address-2026-12-11/seasonal-address.apk"
  }
 ]
