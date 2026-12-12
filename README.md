@@ -7,6 +7,7 @@ Banking customer-servicing conversational AI demo concepts from RP Bank (a ficti
 - [Travel Notice](travel-notice/): set or update a card travel notice before a trip.
 - [Fee Reversal](fee-reversal/): ask for a fee to be reviewed.
 - [Lost or Stolen Card](lost-stolen-card/): report a lost or stolen card, lock it, and order a replacement.
+- [Halo Whiteboard](whiteboard/): a fast team whiteboard (sticky notes, shapes, connectors, ink, templates) that shares boards with a link.
 
 Each demo folder has `index.html` (the demo) and `about.html` (the concept, target customer, channels and business value).
 

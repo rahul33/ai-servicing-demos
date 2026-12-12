@@ -47,5 +47,11 @@
   "title": "Skip a Payment",
   "pitch": "",
   "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/skip-a-payment-2026-12-12/skip-a-payment.apk"
+ },
+ {
+  "slug": "whiteboard",
+  "date": "2026-12-12",
+  "title": "Halo Whiteboard",
+  "pitch": "A fast team whiteboard with sticky notes, shapes, connectors, freehand ink and templates. Share a board with a link. Runs entirely in the browser."
  }
 ]
