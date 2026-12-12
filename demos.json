@@ -40,5 +40,12 @@
   "title": "Seasonal Address",
   "pitch": "",
   "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/seasonal-address-2026-12-11/seasonal-address.apk"
+ },
+ {
+  "slug": "skip-a-payment",
+  "date": "2026-12-12",
+  "title": "Skip a Payment",
+  "pitch": "",
+  "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/skip-a-payment-2026-12-12/skip-a-payment.apk"
  }
 ]
