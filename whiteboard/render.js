@@ -90,12 +90,16 @@
     else rr(ctx, x, y, w, h, 3);
   }
 
+  // When zoomed far out, keep lines at least ~1.5 screen px wide so they stay readable.
+  var drawZ = 1, MIN_SCREEN_PX = 1.5;
+  function lw(w) { return drawZ < 1 ? Math.max(w, MIN_SCREEN_PX / drawZ) : w; }
+
   function drawShape(ctx, it, th, editing) {
     shapePath(ctx, it);
     var f = resolve(it.fill, th);
     if (f) { ctx.fillStyle = f; ctx.fill(); }
     var s = resolve(it.stroke, th);
-    if (s && it.sw > 0) { ctx.lineWidth = it.sw; ctx.strokeStyle = s; ctx.lineJoin = 'round'; ctx.stroke(); }
+    if (s && it.sw > 0) { ctx.lineWidth = lw(it.sw); ctx.strokeStyle = s; ctx.lineJoin = 'round'; ctx.stroke(); }
     if (!editing && it.text) {
       var pastel = it.fill !== 'none' && it.fill !== 'surface';
       drawLines(ctx, placedLayout(it), 'center', pastel ? th.stickyInk : th.ink);
@@ -109,7 +113,7 @@
   function drawFrame(ctx, it, th, editing) {
     rr(ctx, it.x, it.y, it.w, it.h, 10);
     ctx.fillStyle = th.frameFill; ctx.fill();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = th.frameStroke; ctx.stroke();
+    ctx.lineWidth = lw(1.5); ctx.strokeStyle = th.frameStroke; ctx.stroke();
     if (editing) return;
     var title = it.title || 'Frame';
     ctx.font = '600 13px ' + C.FONT;
@@ -132,7 +136,7 @@
     var a = { x: p1.x, y: p1.y }, b = { x: p2.x, y: p2.y };
     if (it.head === 'both') { a.x += ux * hs * 0.8; a.y += uy * hs * 0.8; }
     if (it.head === 'end' || it.head === 'both') { b.x -= ux * hs * 0.8; b.y -= uy * hs * 0.8; }
-    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw(w); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     function head(tip, dx, dy) {
       ctx.beginPath();
@@ -156,10 +160,11 @@
   function drawStroke(ctx, it, th) {
     var pts = it.pts, col = resolve(it.color, th) || th.ink;
     ctx.save();
-    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = it.width; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    var sw = it.hl ? it.width : lw(it.width);
+    ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = sw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     if (it.hl) ctx.globalAlpha = 0.4;
     if (pts.length === 1) {
-      ctx.beginPath(); ctx.arc(pts[0][0], pts[0][1], it.width / 2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(pts[0][0], pts[0][1], sw / 2, 0, Math.PI * 2); ctx.fill();
     } else {
       ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
       for (var i = 1; i < pts.length - 1; i++) {
@@ -191,6 +196,7 @@
   // opts: theme, view, width, height, dpr, grid, selection(Set), editingId, snapId, marquee, ghost, eraser
   function drawScene(ctx, board, o) {
     var th = THEMES[o.theme] || THEMES.light, view = o.view, dpr = o.dpr || 1;
+    drawZ = view.z || 1;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = th.bg; ctx.fillRect(0, 0, o.width, o.height);
     if (o.grid !== false) drawGrid(ctx, view, o.width, o.height, th);

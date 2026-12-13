@@ -130,10 +130,17 @@
   function toWorld(cx, cy) { return { x: (cx - S.view.x) / S.view.z, y: (cy - S.view.y) / S.view.z }; }
   function evWorld(e) { var r = cv.getBoundingClientRect(); return toWorld(e.clientX - r.left, e.clientY - r.top); }
   function invalidate() { if (!dirty) { dirty = true; requestAnimationFrame(render); } }
-  function clampZ(z) { return C.clamp(z, 0.1, 5); }
+  // Zoom floor: 2%, or lower when the drawing is so large that fitting it needs less.
+  var MIN_Z = 0.02, MAX_Z = 5;
+  function minZoom() {
+    var f = board && board.items.length ? fitTarget().z : 1;
+    return Math.max(0.002, Math.min(MIN_Z, f * 0.8));
+  }
+  function clampZ(z) { return C.clamp(z, minZoom(), MAX_Z); }
   function zoomAt(sx, sy, factor) {
     var v = S.view, nz = clampZ(v.z * factor), k = nz / v.z;
     v.x = sx - (sx - v.x) * k; v.y = sy - (sy - v.y) * k; v.z = nz;
+    userMovedView();
     viewChanged();
   }
   function viewChanged() { invalidate(); scheduleSave(false); }
@@ -151,29 +158,68 @@
   }
   function cancelAnim() { S.anim = null; }
   function zoomButton(f) {
+    userMovedView();
     var z = clampZ(S.view.z * f), k = z / S.view.z, cx = W / 2, cy = H / 2;
     animateView({ x: cx - (cx - S.view.x) * k, y: cy - (cy - S.view.y) * k, z: z });
   }
   function resetZoom() {
+    userMovedView();
     var cx = W / 2, cy = H / 2, k = 1 / S.view.z;
     animateView({ x: cx - (cx - S.view.x) * k, y: cy - (cy - S.view.y) * k, z: 1 });
   }
-  function fitTarget() {
-    var b = C.contentBounds(board.items);
-    if (!b) return { x: W / 2, y: H / 2, z: 1 };
-    var top = 80, bottom = 100, side = 70, availW = Math.max(100, W - side * 2), availH = Math.max(100, H - top - bottom);
-    var z = C.clamp(Math.min(availW / Math.max(b.w, 1), availH / Math.max(b.h, 1)), 0.1, 2);
-    return { z: z, x: (W - b.w * z) / 2 - b.x * z, y: top + (availH - b.h * z) / 2 - b.y * z };
+  // Visible canvas area not covered by the floating UI, measured from the real DOM boxes.
+  function safeRect() {
+    var pad = W < 600 ? 16 : 24, top = pad, bottom = H - pad, left = pad, right = W - pad;
+    var tb = $('#topbar');
+    if (tb) Array.prototype.forEach.call(tb.querySelectorAll('button, input, .menu-wrap'), function (el) {
+      var r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.top < H / 2) top = Math.max(top, r.bottom + pad);
+    });
+    ['#toolbar', '#props', '#history', '#zoom'].forEach(function (sel) {
+      var el = $(sel); if (!el || el.hidden) return;
+      var r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.bottom > H / 2) bottom = Math.min(bottom, r.top - pad);
+    });
+    if (bottom - top < 80) { top = pad; bottom = H - pad; }
+    return { x: left, y: top, w: Math.max(40, right - left), h: Math.max(40, bottom - top) };
   }
+  function fitTarget() {
+    var sr = safeRect();
+    var b = board ? C.contentBounds(board.items) : null;
+    if (!b) return { x: sr.x + sr.w / 2, y: sr.y + sr.h / 2, z: 1 };
+    var z = Math.min(sr.w / Math.max(b.w, 1), sr.h / Math.max(b.h, 1), 2);
+    z = Math.max(z, 0.002);
+    return { z: z, x: sr.x + (sr.w - b.w * z) / 2 - b.x * z, y: sr.y + (sr.h - b.h * z) / 2 - b.y * z };
+  }
+  // followFit: keep the whole drawing framed (join, Fit button, reloads of a fitted view).
+  // Any manual pan / zoom / pinch turns it off until the Fit button is tapped again.
   function fitContent(animate) {
+    S.followFit = true;
     var t = fitTarget();
-    if (animate === false) { S.view = t; viewChanged(); } else animateView(t, 320);
+    if (animate === false) { cancelAnim(); S.view = t; viewChanged(); } else animateView(t, 320);
+  }
+  function userMovedView() { S.followFit = false; if (board && board.room && !L.synced) S.userMovedBeforeSync = true; }
+  function contentOutsideSafe() {
+    var b = C.contentBounds(board.items); if (!b) return false;
+    var sr = safeRect(), v = S.view, m = 2;
+    var x1 = b.x * v.z + v.x, y1 = b.y * v.z + v.y, x2 = (b.x + b.w) * v.z + v.x, y2 = (b.y + b.h) * v.z + v.y;
+    return x1 < sr.x - m || y1 < sr.y - m || x2 > sr.x + sr.w + m || y2 > sr.y + sr.h + m;
+  }
+  function refitIfFollowing(animate) {
+    if (!S.followFit || !board || !board.items.length) return;
+    if (S.gesture) { S.refitPending = true; return; }
+    if (contentOutsideSafe()) { var t = fitTarget(); if (animate === false) { S.view = t; viewChanged(); } else animateView(t, 320); }
   }
 
   function resize() {
     dpr = Math.min(3, self.devicePixelRatio || 1);
-    var r = cv.getBoundingClientRect(); W = Math.round(r.width); H = Math.round(r.height);
+    var r = cv.getBoundingClientRect(); var pw = W, ph = H;
+    W = Math.round(r.width); H = Math.round(r.height);
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    if (board && pw && ph && (pw !== W || ph !== H)) {
+      if (S.followFit && board.items.length) { var t = fitTarget(); cancelAnim(); S.view = t; }
+      else { S.view.x += (W - pw) / 2; S.view.y += (H - ph) / 2; }
+    }
     invalidate();
   }
 
@@ -674,11 +720,13 @@
       var pts = Array.from(S.pointers.values()), a = pts[0], b = pts[1];
       var mid = { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
       var nz = clampZ(g.v0.z * dist(a, b) / g.d0), k = nz / g.v0.z;
+      userMovedView();
       S.view.z = nz;
       S.view.x = mid.x - (g.mid0.x - g.v0.x) * k; S.view.y = mid.y - (g.mid0.y - g.v0.y) * k;
       viewChanged(); return;
     }
     if (g.type === 'pan') {
+      if (e.clientX !== g.sx || e.clientY !== g.sy) userMovedView();
       S.view.x = g.vx + (e.clientX - g.sx); S.view.y = g.vy + (e.clientY - g.sy);
       viewChanged(); return;
     }
@@ -786,6 +834,7 @@
     }
     invalidate();
     flushRemote();
+    if (S.refitPending && !S.gesture) { S.refitPending = false; setTimeout(function () { refitIfFollowing(true); }, 0); }
     if (S.tool === 'select' && g.type !== 'pan' && g.type !== 'pinch' && clickLike && g.type !== 'create') {
       var now = performance.now(), lt = S.lastTap;
       if (lt && now - lt.t < 420 && Math.hypot(lt.x - e.clientX, lt.y - e.clientY) < 12) { S.lastTap = null; handleDouble(p); }
@@ -1166,8 +1215,13 @@
     if (!board) {
       var cur = LS.get('halo.current', null), b = cur && readBoard(cur);
       if (!b) { var ix = loadIndex().sort(function (a, c) { return c.updated - a.updated; }); b = ix.length ? readBoard(ix[0].id) : null; }
-      if (b) { openBoard(b, { keepView: true }); S.view = { x: b.view.x, y: b.view.y, z: b.view.z }; }
-      else { openBoard(C.createBoard('My whiteboard', [])); }
+      if (b) {
+        openBoard(b, { keepView: true }); S.view = { x: b.view.x, y: b.view.y, z: b.view.z };
+        var ft = fitTarget();
+        S.followFit = !b.items.length || (Math.abs(ft.z - S.view.z) < 0.01 * ft.z && Math.abs(ft.x - S.view.x) < 3 && Math.abs(ft.y - S.view.y) < 3);
+        if (S.followFit && b.items.length && contentOutsideSafe()) { S.view = fitTarget(); }
+      }
+      else { openBoard(C.createBoard('My whiteboard', [])); S.followFit = true; }
     }
     invalidate();
     cv.focus({ preventScroll: true });
@@ -1257,9 +1311,8 @@
     L.synced = true;
     var remote = msg.items.map(C.sanitizeItem).filter(Boolean), ids = new Set(remote.map(function (i) { return i.id; }));
     var localOnly = board.items.filter(function (i) { return !ids.has(i.id); });
-    var wasEmpty = !board.items.length;
     board.items = remote.concat(localOnly);
-    if (wasEmpty && remote.length) fitContent(false);
+    if (board.items.length && !S.userMovedBeforeSync) fitContent(false); else S.followFit = false;
     if (board.joined && typeof msg.nm === 'string' && msg.nm) { board.name = msg.nm.slice(0, 80); board.joined = false; $('#board-name').value = board.name; document.title = board.name + ' · Halo Whiteboard'; }
     var all = new Set(board.items.map(function (i) { return i.id; }));
     store.patchRemote(all);
@@ -1286,6 +1339,7 @@
     if (pruned) refreshUI();
     invalidate();
     scheduleSave(false);
+    refitIfFollowing(true);
   }
   function markDirty() { L.dirty = true; }
   function flushLocal() {
@@ -1373,7 +1427,7 @@
   }
   function liveBoardOpened() {
     L.prev = HS.snapshot(board.items, board.name);
-    L.synced = false; L.peers.clear(); L.dirty = false;
+    L.synced = false; S.userMovedBeforeSync = false; L.peers.clear(); L.dirty = false;
     L.pendingState.forEach(function (t) { clearTimeout(t); }); L.pendingState.clear();
     var want = board.room ? HS.roomHash(board.room.id, board.room.k) : '';
     if (location.hash !== want && (want || HS.parseRoomHash(location.hash))) history.replaceState(null, '', location.pathname + location.search + want);
@@ -1438,6 +1492,7 @@
   self.halo = {
     get board() { return board; }, get store() { return store; }, state: S, core: C,
     get lastShareUrl() { return lastShareUrl; }, live: L, get lastInvite() { return L.lastInvite; },
+    safeRect: function () { return safeRect(); }, fitTarget: function () { return fitTarget(); },
     toScreen: function (x, y) { var r = cv.getBoundingClientRect(); return { x: r.left + x * S.view.z + S.view.x, y: r.top + y * S.view.z + S.view.y }; },
     render: render, saveNow: saveNow
   };
