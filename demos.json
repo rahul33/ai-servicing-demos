@@ -53,5 +53,12 @@
   "date": "2026-12-12",
   "title": "Halo Whiteboard",
   "pitch": "A clean whiteboard to sketch and explain ideas. Boards save in your browser, and Invite live lets others watch and draw with you in real time, end-to-end encrypted."
+ },
+ {
+  "slug": "card-charge-dispute",
+  "date": "2026-12-13",
+  "title": "Card Charge Dispute",
+  "pitch": "",
+  "apk_url": "https://github.com/rahul33/ai-servicing-demos/releases/download/card-charge-dispute-2026-12-13/card-charge-dispute.apk"
  }
 ]
