@@ -36,7 +36,8 @@
     back: '<rect x="9" y="9" width="12" height="12" rx="2"/><rect x="3" y="3" width="12" height="12" rx="2" fill="currentColor" fill-opacity=".25"/>',
     edit: '<path d="M4 20h4L19 9a2.1 2.1 0 00-3-3L5 17z"/>',
     rounded: '<rect x="3.5" y="6" width="17" height="12" rx="5"/>',
-    diamond: '<path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/>'
+    diamond: '<path d="M12 3.5l8.5 8.5-8.5 8.5L3.5 12z"/>',
+    invite: '<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0112 0"/><path d="M18 8v6M15 11h6"/>'
   };
   function icon(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
   function hydrateIcons(root) { $$('[data-icon]', root).forEach(function (el) { el.innerHTML = icon(el.getAttribute('data-icon')); }); }
@@ -72,14 +73,14 @@
   var cv = $('#board'), ctx = cv.getContext('2d');
   var W = 0, H = 0, dpr = 1;
   var tabId = C.uid();
-  var chan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('halo-whiteboard') : null;
+  var chan = null; // superseded by the live sync layer below (BroadcastChannel + encrypted relay)
   var S = {
-    tool: 'select', shapeKind: 'rect', theme: 'light', name: '',
+    tool: 'pen', shapeKind: 'rect', theme: 'light', name: '',
     view: { x: 0, y: 0, z: 1 }, selection: new Set(), editing: null, gesture: null, space: false,
     pointers: new Map(), marquee: null, ghost: null, snapId: null, eraser: null, lastTap: null, pendingRemote: null, ignoreUntilUp: false, anim: null,
     def: {
       sticky: { color: C.STICKY_COLORS[0] },
-      shape: { kind: 'rect', fill: 'surface', stroke: 'ink' },
+      shape: { kind: 'rect', fill: 'none', stroke: 'ink' },
       text: { size: 24, color: 'ink' },
       arrow: { color: 'ink', width: 2.5, head: 'end' },
       pen: { color: 'ink', width: 4 },
@@ -190,13 +191,14 @@
     $('#zoom-label').textContent = Math.round(S.view.z * 100) + '%';
     $('#empty-hint').hidden = board.items.length > 0 || !!g || !!S.editing;
     if (S.editing) positionEditor();
+    drawCursors();
   }
 
   // ---------------------------------------------------------------- boards / persistence
   function loadIndex() { var ix = LS.get('halo.index', []); return Array.isArray(ix) ? ix : []; }
   function saveIndexEntry(b) {
     var ix = loadIndex().filter(function (e) { return e.id !== b.id; });
-    ix.push({ id: b.id, name: b.name, updated: b.updated, count: b.items.length });
+    ix.push({ id: b.id, name: b.name, updated: b.updated, count: b.items.length, live: !!b.room });
     LS.set('halo.index', ix);
   }
   function readBoard(id) { var raw = LS.get('halo.board.' + id, null); if (!raw) return null; try { return C.sanitizeBoard(raw); } catch (e) { return null; } }
@@ -231,6 +233,7 @@
     persistBoard(b);
     refreshUI(); invalidate();
     if (!$('#drawer').hidden) renderBoardList();
+    liveBoardOpened();
   }
   function newBoardFrom(name, items) { var b = C.createBoard(name, items); return b; }
   function switchBoard(id) {
@@ -278,7 +281,7 @@
   }
   function renameBoard(id, name) {
     name = (name || '').trim() || 'Untitled board';
-    if (board && board.id === id) { board.name = name; $('#board-name').value = name; document.title = name + ' · Halo Whiteboard'; board.updated = Date.now(); contentDirty = true; saveNow(); }
+    if (board && board.id === id) { board.name = name; $('#board-name').value = name; document.title = name + ' · Halo Whiteboard'; board.updated = Date.now(); markDirty(); saveNow(); }
     else { var b = readBoard(id); if (!b) return; b.name = name; b.updated = Date.now(); persistBoard(b); notifyIndex(); }
     renderBoardList();
   }
@@ -296,7 +299,7 @@
       var cur = board && e.id === board.id;
       var name = cur ? board.name : e.name, count = cur ? board.items.length : e.count, upd = cur ? board.updated : e.updated;
       var row = h('div', { class: 'board-row' + (cur ? ' current' : ''), 'data-id': e.id, tabindex: '0', role: 'button', 'aria-label': 'Open ' + name },
-        h('div', { class: 'meta' }, h('div', { class: 'bn' }, name), h('div', { class: 'bs' }, count + (count === 1 ? ' item' : ' items') + ' · ' + ago(upd))),
+        h('div', { class: 'meta' }, h('div', { class: 'bn' }, name), h('div', { class: 'bs' }, (e.live || (cur && board.room) ? 'Live · ' : '') + count + (count === 1 ? ' item' : ' items') + ' · ' + ago(upd))),
         h('button', { class: 'pbtn', title: 'Rename', 'data-act': 'rename', html: icon('edit') }),
         h('button', { class: 'pbtn', title: 'Duplicate', 'data-act': 'dup', html: icon('copy') }),
         h('button', { class: 'pbtn danger', title: 'Delete', 'data-act': 'del', html: icon('trash') }));
@@ -320,6 +323,7 @@
   // ---------------------------------------------------------------- store events
   function onStoreEvent(kind) {
     if (kind === 'change') {
+      markDirty();
       var ids = new Set(board.items.map(function (i) { return i.id; }));
       S.selection.forEach(function (id) { if (!ids.has(id)) S.selection.delete(id); });
       scheduleSave(true);
@@ -402,7 +406,7 @@
     ta.addEventListener('input', function () {
       var cur = store.get(id); if (!cur) return;
       if (kind === 'title') cur.title = ta.value.slice(0, 120); else if (kind === 'label') cur.label = ta.value.slice(0, 200); else cur.text = ta.value.slice(0, 5000);
-      autoH(cur); invalidate();
+      autoH(cur); invalidate(); markDirty();
     });
     ta.addEventListener('keydown', function (e) {
       e.stopPropagation();
@@ -456,11 +460,9 @@
 
   // ---------------------------------------------------------------- tools
   var TOOLS = [
-    { id: 'select', key: 'v', label: 'Select' }, { id: 'hand', key: 'h', label: 'Hand (pan)' }, 'sep',
-    { id: 'sticky', key: 'n', label: 'Sticky note' }, { id: 'rect', icon: 'rect', key: 'r', label: 'Rectangle' }, { id: 'ellipse', key: 'o', label: 'Ellipse' },
-    { id: 'arrow', key: 'a', label: 'Arrow / connector' }, 'sep',
-    { id: 'pen', key: 'p', label: 'Pen' }, { id: 'hl', icon: 'hl', key: 'l', label: 'Highlighter' }, { id: 'eraser', key: 'e', label: 'Eraser (ink)' }, 'sep',
-    { id: 'text', key: 't', label: 'Text' }, { id: 'frame', key: 'f', label: 'Frame' }
+    { id: 'pen', key: 'p', label: 'Pen' }, { id: 'hl', icon: 'hl', key: 'l', label: 'Highlighter' }, { id: 'eraser', key: 'e', label: 'Eraser' }, 'sep',
+    { id: 'arrow', key: 'a', label: 'Arrow' }, { id: 'rect', icon: 'rect', key: 'r', label: 'Rectangle' }, { id: 'ellipse', key: 'o', label: 'Circle / ellipse' }, { id: 'text', key: 't', label: 'Text' }, 'sep',
+    { id: 'select', key: 'v', label: 'Select / move' }, { id: 'hand', key: 'h', label: 'Hand (pan)' }
   ];
   function buildToolbar() {
     var tb = $('#toolbar');
@@ -470,6 +472,13 @@
         html: icon(t.icon || t.id) + '<span class="key">' + t.key.toUpperCase() + '</span>',
         onclick: function () { setTool(t.id); } }));
     });
+    tb.appendChild(h('span', { class: 'sep' }));
+    tb.appendChild(h('button', { class: 'tool', id: 'btn-clear', title: 'Clear canvas', 'aria-label': 'Clear canvas', html: icon('trash'), onclick: clearCanvas }));
+  }
+  function clearCanvas() {
+    if (!board.items.length) { toast('The board is already empty'); return; }
+    openModal({ title: 'Clear the whole board?', sub: 'Everything on this board is removed for everyone in the live session. You can undo with Ctrl/Cmd+Z.', small: true,
+      actions: [{ label: 'Cancel' }, { label: 'Clear board', primary: true, onClick: function () { commitEdit(); var ids = new Set(board.items.map(function (i) { return i.id; })); store.change(function () { store.remove(ids); }); S.selection = new Set(); refreshUI(); invalidate(); toast('Board cleared. Undo with Ctrl/Cmd+Z'); } }] });
   }
   function setTool(id) {
     commitEdit();
@@ -600,6 +609,7 @@
 
   function onMove(e) {
     var r = cv.getBoundingClientRect();
+    sendCursor(e);
     if (S.pointers.has(e.pointerId)) S.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     var g = S.gesture;
     if (S.tool === 'eraser') { S.eraser = evWorld(e); if (!g) invalidate(); }
@@ -624,6 +634,7 @@
       viewChanged(); return;
     }
     var p = evWorld(e), z = S.view.z;
+    markDirty();
     if (!g.down.moved && Math.hypot(e.clientX - g.down.x, e.clientY - g.down.y) > 3) g.down.moved = true;
     switch (g.type) {
       case 'move': {
@@ -767,7 +778,8 @@
       if (hit.type === 'stroke') return;
       startEdit(hit.id);
     } else {
-      var s = C.sticky({ x: C.round1(p.x - 90), y: C.round1(p.y - 90), color: S.def.sticky.color, author: S.name || '' });
+      var s = C.textItem({ x: C.round1(p.x), y: C.round1(p.y - 15), w: 260, size: S.def.text.size, color: S.def.text.color });
+      autoH(s);
       store.change(function () { store.add(s); });
       select([s.id]); startEdit(s.id, 'text');
     }
@@ -810,10 +822,10 @@
       return;
     }
     if (e.altKey) return;
-    var map = { v: 'select', h: 'hand', n: 'sticky', r: 'rect', o: 'ellipse', d: 'diamond', a: 'arrow', p: 'pen', l: 'hl', e: 'eraser', t: 'text', f: 'frame' };
+    var map = { v: 'select', h: 'hand', r: 'rect', o: 'ellipse', d: 'diamond', a: 'arrow', p: 'pen', l: 'hl', e: 'eraser', t: 'text' };
     if (map[k] && !e.shiftKey) { e.preventDefault(); setTool(map[k]); return; }
     if (k === 'delete' || k === 'backspace') { e.preventDefault(); deleteSelection(); return; }
-    if (k === 'escape') { if (S.gesture) cancelGesture(); S.tool = 'select'; clearSel(); closeMenus(); refreshUI(); updateCursor(); invalidate(); return; }
+    if (k === 'escape') { if (S.gesture) cancelGesture(); if (S.tool !== 'pen' && S.tool !== 'hl' && S.tool !== 'eraser') S.tool = 'select'; clearSel(); closeMenus(); refreshUI(); updateCursor(); invalidate(); return; }
     if (k.indexOf('arrow') === 0 && S.selection.size) {
       e.preventDefault(); var st = e.shiftKey ? 10 : 1;
       nudge(k === 'arrowleft' ? -st : k === 'arrowright' ? st : 0, k === 'arrowup' ? -st : k === 'arrowdown' ? st : 0); return;
@@ -934,13 +946,10 @@
     $('#btn-theme').title = t === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
     invalidate();
   }
-  function updateNameChip() {
-    $('#name-label').textContent = S.name || 'Set name';
-    $('#avatar').textContent = S.name ? S.name.trim().charAt(0).toUpperCase() : '?';
-  }
+  function updateNameChip() { updateBadge(); }
   function askName() {
-    askText('Your display name', S.name, 'Save', function (v) { S.name = v.slice(0, 24); LS.set('halo.name', S.name); updateNameChip(); toast(S.name ? 'Name saved. New sticky notes get your name tag.' : 'Name cleared'); },
-      'Shown on sticky notes you create. Stays on this device.');
+    askText('Your display name', S.name, 'Save', function (v) { S.name = v.slice(0, 24); LS.set('halo.name', S.name); updateNameChip(); toast(S.name ? 'Name saved' : 'Name cleared'); },
+      'Shown next to your cursor in live sessions. Stays on this device.');
   }
 
   // ---------------------------------------------------------------- menus
@@ -974,7 +983,7 @@
   }
 
   function showHelp() {
-    var rows = [['Select', 'V'], ['Hand / pan', 'H or hold Space'], ['Sticky note', 'N'], ['Rectangle', 'R'], ['Ellipse', 'O'], ['Diamond', 'D'], ['Arrow', 'A'], ['Pen', 'P'], ['Highlighter', 'L'], ['Eraser', 'E'], ['Text', 'T'], ['Frame', 'F'],
+    var rows = [['Pen', 'P'], ['Highlighter', 'L'], ['Eraser', 'E'], ['Arrow', 'A'], ['Rectangle', 'R'], ['Ellipse', 'O'], ['Diamond', 'D'], ['Text', 'T'], ['Select / move', 'V'], ['Hand / pan', 'H or hold Space'],
       ['Undo / redo', 'Ctrl/Cmd+Z / +Shift+Z'], ['Duplicate', 'Ctrl/Cmd+D'], ['Copy / paste', 'Ctrl/Cmd+C / V'], ['Select all', 'Ctrl/Cmd+A'], ['Delete', 'Del or Backspace'], ['Zoom', 'Wheel, pinch or + / -'], ['Reset zoom', 'Ctrl/Cmd+0'], ['Fit content', 'Shift+1'], ['Edit text', 'Double-click'], ['Nudge', 'Arrow keys']];
     var box = h('div', { class: 'keys' });
     rows.forEach(function (r) { box.appendChild(h('div', null, h('span', null, r[0]), h('kbd', null, r[1]))); });
@@ -1074,7 +1083,7 @@
     window.addEventListener('resize', resize);
     window.addEventListener('pagehide', saveNow);
     document.addEventListener('visibilitychange', function () { if (document.hidden) saveNow(); });
-    window.addEventListener('hashchange', function () { if (C.parseShareHash(location.hash)) importFromHash(); });
+    window.addEventListener('hashchange', function () { var rh = HaloSync.parseRoomHash(location.hash); if (rh && !(board && board.room && board.room.id === rh.room)) joinRoomFromHash(); else if (C.parseShareHash(location.hash)) importFromHash(); });
     window.addEventListener('dragover', function (e) { e.preventDefault(); });
     window.addEventListener('drop', function (e) {
       e.preventDefault();
@@ -1090,10 +1099,9 @@
     $('#btn-undo').onclick = function () { commitEdit(); store.undo(); refreshUI(); invalidate(); };
     $('#btn-redo').onclick = function () { commitEdit(); store.redo(); refreshUI(); invalidate(); };
     $('#btn-theme').onclick = function () { setTheme(S.theme === 'dark' ? 'light' : 'dark'); };
-    $('#btn-share').onclick = shareLink;
+    $('#btn-invite').onclick = inviteLive;
+    $('#live-badge').onclick = showLivePanel;
     $('#btn-help').onclick = showHelp;
-    $('#btn-name').onclick = askName;
-    $('#btn-templates').onclick = openTemplates;
     $('#btn-boards').onclick = function () { var d = $('#drawer'); d.hidden = !d.hidden; $('#btn-boards').setAttribute('aria-pressed', String(!d.hidden)); if (!d.hidden) renderBoardList(); };
     $('#drawer-close').onclick = function () { $('#drawer').hidden = true; $('#btn-boards').setAttribute('aria-pressed', 'false'); };
     $('#drawer-new').onclick = function () { createBoardAndOpen('Untitled board', [], false); renderBoardList(); };
@@ -1125,7 +1133,8 @@
     resize();
     setTheme(th);
     var opened = false;
-    if (C.parseShareHash(location.hash)) {
+    if (HaloSync.parseRoomHash(location.hash)) { joinRoomFromHash(); }
+    else if (C.parseShareHash(location.hash)) {
       // placeholder board so the app is usable if the link is broken
       var cur0 = LS.get('halo.current', null), b0 = cur0 && readBoard(cur0);
       if (b0) { openBoard(b0, { keepView: true }); S.view = { x: b0.view.x, y: b0.view.y, z: b0.view.z }; }
@@ -1136,17 +1145,277 @@
       var cur = LS.get('halo.current', null), b = cur && readBoard(cur);
       if (!b) { var ix = loadIndex().sort(function (a, c) { return c.updated - a.updated; }); b = ix.length ? readBoard(ix[0].id) : null; }
       if (b) { openBoard(b, { keepView: true }); S.view = { x: b.view.x, y: b.view.y, z: b.view.z }; }
-      else { var wb = C.createBoard('Welcome board', C.buildTemplate('brainstorm')); openBoard(wb, { fit: true }); }
+      else { openBoard(C.createBoard('My whiteboard', [])); }
     }
     invalidate();
     cv.focus({ preventScroll: true });
     document.documentElement.setAttribute('data-ready', '1');
   }
 
+  // ---------------------------------------------------------------- live collaboration
+  // Rooms: #room=<id>&k=<key>. Every payload is AES-GCM encrypted in the browser with the key from the link,
+  // then published over MQTT-over-WebSocket relays. The relays only ever see ciphertext.
+  var HS = self.HaloSync;
+  var RELAYS = [
+    { url: 'wss://public.cloud.shiftr.io:443', user: 'public', pass: 'public' },
+    { url: 'wss://broker.emqx.io:8084/mqtt' },
+    { url: 'wss://broker.hivemq.com:8884/mqtt' }
+  ];
+  var CLIENT = HS.newClientId();
+  var PEER_COLORS = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00', '#0ca678', '#d6336c'];
+  var L = { room: null, key: null, topic: '', clients: [], peers: new Map(), seen: new Map(), prev: null, dirty: false, synced: false,
+    parts: new Map(), pendingState: new Map(), lastCur: 0, color: PEER_COLORS[Math.floor(Math.random() * PEER_COLORS.length)], gen: 0, lastInvite: '' };
+  var bchan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('halo-wb-live') : null;
+  function boardKey() { return board ? (board.room ? 'r:' + board.room.id : 'l:' + board.id) : ''; }
+  function myName() { return S.name || ('Guest ' + CLIENT.slice(1, 4).toUpperCase()); }
+  function relayOpen() { return L.clients.some(function (c) { return c.state === 'open'; }); }
+  function remember(mid) {
+    L.seen.set(mid, Date.now());
+    if (L.seen.size > 4000) { var cut = Date.now() - 60000; L.seen.forEach(function (t, k) { if (t < cut) L.seen.delete(k); }); }
+  }
+  function send(msg) {
+    if (!board) return;
+    msg.v = 1; msg.mid = HS.newClientId(); msg.f = CLIENT; msg.b = boardKey(); msg.n = myName(); msg.c = L.color;
+    remember(msg.mid);
+    if (bchan) { try { bchan.postMessage(msg); } catch (e) { /* ignore */ } }
+    if (L.key && relayOpen()) relaySend(msg, L.key, L.topic);
+  }
+  async function relaySend(msg, key, topic) {
+    var js = JSON.stringify(msg), CH = 24000, packets = [msg];
+    if (js.length > CH) {
+      var pid = HS.newClientId(), n = Math.ceil(js.length / CH); packets = [];
+      for (var i = 0; i < n; i++) packets.push({ v: 1, mid: HS.newClientId(), f: CLIENT, b: msg.b, t: 'part', pid: pid, i: i, n: n, s: js.slice(i * CH, (i + 1) * CH) });
+    }
+    for (var j = 0; j < packets.length; j++) {
+      var bytes = await HS.seal(key, packets[j], topic);
+      L.clients.forEach(function (c) { c.publish(topic, bytes); });
+    }
+  }
+  function receive(msg) {
+    if (!msg || typeof msg !== 'object' || msg.f === CLIENT || typeof msg.mid !== 'string' || L.seen.has(msg.mid)) return;
+    remember(msg.mid);
+    if (msg.t === 'part') {
+      if (typeof msg.s !== 'string' || !(msg.n > 0 && msg.n < 400)) return;
+      var e = L.parts.get(msg.pid) || { n: msg.n, got: 0, s: [], t: Date.now() };
+      if (e.s[msg.i] === undefined) { e.s[msg.i] = msg.s; e.got++; }
+      L.parts.set(msg.pid, e);
+      if (e.got === e.n) { L.parts.delete(msg.pid); try { receive(JSON.parse(e.s.join(''))); } catch (err) { /* ignore */ } }
+      return;
+    }
+    if (!board || msg.b !== boardKey()) return;
+    touchPeer(msg);
+    switch (msg.t) {
+      case 'hello': scheduleState(msg.f); break;
+      case 'state': if (msg.to === CLIENT) onState(msg); else cancelState(msg.to); break;
+      case 'diff': if (msg.d && typeof msg.d === 'object') onDiff(msg.d); break;
+      case 'cur': { var p = L.peers.get(msg.f); if (p && isFinite(msg.x) && isFinite(msg.y)) { p.cur = { x: +msg.x, y: +msg.y, t: Date.now() }; invalidate(); } break; }
+      case 'bye': L.peers.delete(msg.f); updateBadge(); invalidate(); break;
+    }
+  }
+  function touchPeer(msg) {
+    var p = L.peers.get(msg.f) || {};
+    p.name = (typeof msg.n === 'string' ? msg.n.slice(0, 24) : '') || p.name || 'Guest';
+    p.color = /^#[0-9a-fA-F]{6}$/.test(msg.c) ? msg.c : (p.color || '#1c7ed6');
+    p.last = Date.now();
+    var isNew = !L.peers.has(msg.f);
+    L.peers.set(msg.f, p);
+    if (isNew) updateBadge();
+  }
+  function scheduleState(to) {
+    if (L.pendingState.has(to)) return;
+    L.pendingState.set(to, setTimeout(function () {
+      L.pendingState.delete(to);
+      flushLocal();
+      send({ t: 'state', to: to, items: board.items, nm: board.name });
+    }, 40 + Math.random() * 260));
+  }
+  function cancelState(to) { var tm = L.pendingState.get(to); if (tm) { clearTimeout(tm); L.pendingState.delete(to); } }
+  function onState(msg) {
+    if (L.synced || !Array.isArray(msg.items)) return;
+    L.synced = true;
+    var remote = msg.items.map(C.sanitizeItem).filter(Boolean), ids = new Set(remote.map(function (i) { return i.id; }));
+    var localOnly = board.items.filter(function (i) { return !ids.has(i.id); });
+    var wasEmpty = !board.items.length;
+    board.items = remote.concat(localOnly);
+    if (wasEmpty && remote.length) fitContent(false);
+    if (board.joined && typeof msg.nm === 'string' && msg.nm) { board.name = msg.nm.slice(0, 80); board.joined = false; $('#board-name').value = board.name; document.title = board.name + ' · Halo Whiteboard'; }
+    var all = new Set(board.items.map(function (i) { return i.id; }));
+    store.patchRemote(all);
+    L.prev = HS.snapshot(remote, board.name);
+    L.dirty = true;
+    afterRemote();
+  }
+  function onDiff(df) {
+    flushLocal();
+    var clean = { d: Array.isArray(df.d) ? df.d.filter(function (x) { return typeof x === 'string'; }) : [], u: Array.isArray(df.u) ? df.u.map(C.sanitizeItem).filter(Boolean) : [],
+      a: Array.isArray(df.a) ? df.a.filter(function (x) { return Array.isArray(x) && typeof x[0] === 'string' && Array.isArray(x[1]) && x[1].length < 20000; }) : [],
+      o: Array.isArray(df.o) ? df.o.filter(function (x) { return typeof x === 'string'; }) : null };
+    var res = HS.apply(board.items, clean);
+    board.items = res.items;
+    if (typeof df.nm === 'string' && df.nm) { board.name = df.nm.slice(0, 80); if (document.activeElement !== $('#board-name')) $('#board-name').value = board.name; document.title = board.name + ' · Halo Whiteboard'; }
+    store.patchRemote(res.touched);
+    L.prev = HS.snapshot(board.items, board.name);
+    afterRemote();
+  }
+  function afterRemote() {
+    var ids = new Set(board.items.map(function (i) { return i.id; })), pruned = false;
+    S.selection.forEach(function (id) { if (!ids.has(id)) { S.selection.delete(id); pruned = true; } });
+    if (S.editing && !ids.has(S.editing.id)) commitEdit();
+    if (pruned) refreshUI();
+    invalidate();
+    scheduleSave(false);
+  }
+  function markDirty() { L.dirty = true; }
+  function flushLocal() {
+    if (!board || !L.prev) return;
+    L.dirty = false;
+    var r = HS.diff(L.prev, board.items, board.name);
+    L.prev = r.next;
+    if (r.diff) send({ t: 'diff', d: r.diff });
+  }
+  setInterval(function () { if (L.dirty) flushLocal(); }, 50);
+  setInterval(function () {
+    if (!board) return;
+    if (relayOpen() || bchan) send({ t: 'pres' });
+  }, 5000);
+  setInterval(function () {
+    var cut = Date.now() - 14000, changed = false;
+    L.peers.forEach(function (p, id) { if (p.last < cut) { L.peers.delete(id); changed = true; } });
+    if (changed) { updateBadge(); invalidate(); }
+  }, 2000);
+  if (bchan) bchan.onmessage = function (ev) { receive(ev.data); };
+
+  function sendCursor(e) {
+    if (!board || !L.peers.size) return;
+    var now = performance.now(); if (now - L.lastCur < 50) return;
+    L.lastCur = now;
+    var p = evWorld(e);
+    send({ t: 'cur', x: C.round1(p.x), y: C.round1(p.y) });
+  }
+  function drawCursors() {
+    if (!L.peers.size) return;
+    var now = Date.now();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    L.peers.forEach(function (p) {
+      if (!p.cur || now - p.cur.t > 15000) return;
+      var x = p.cur.x * S.view.z + S.view.x, y = p.cur.y * S.view.z + S.view.y;
+      if (x < -20 || y < -20 || x > W + 20 || y > H + 20) return;
+      ctx.fillStyle = p.color; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 3, y + 16); ctx.lineTo(x + 7.5, y + 11); ctx.lineTo(x + 14, y + 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.font = '600 12px ' + C.FONT; var tw = ctx.measureText(p.name).width + 12;
+      ctx.beginPath(); ctx.moveTo(x + 14, y + 16); ctx.arcTo(x + 14 + tw, y + 16, x + 14 + tw, y + 36, 6); ctx.arcTo(x + 14 + tw, y + 36, x + 14, y + 36, 6); ctx.arcTo(x + 14, y + 36, x + 14, y + 16, 6); ctx.arcTo(x + 14, y + 16, x + 14 + tw, y + 16, 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(p.name, x + 20, y + 26.5);
+    });
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  function disconnectRelays() {
+    if (L.clients.length && relayOpen() && L.key) relaySend({ v: 1, mid: HS.newClientId(), f: CLIENT, b: 'r:' + (L.room && L.room.id), t: 'bye' }, L.key, L.topic).catch(function () {});
+    var old = L.clients; L.clients = [];
+    setTimeout(function () { old.forEach(function (c) { c.close(); }); }, 150);
+    L.room = null; L.key = null; L.topic = '';
+  }
+  async function connectRoom(room) {
+    if (L.room && room && L.room.id === room.id) return;
+    disconnectRelays();
+    if (!room) { updateBadge(); return; }
+    var gen = ++L.gen;
+    L.room = room; L.topic = 'halo-wb/v1/' + room.id;
+    updateBadge();
+    var key;
+    try { key = await HS.importKey(room.k); } catch (e) { toast('This live link is not valid', 'err'); return; }
+    if (gen !== L.gen) return;
+    L.key = key;
+    // Primary relay (port 443, works on most networks). Fallback relays are only tried if it cannot connect.
+    function makeClient(r, i) {
+      var c = new HS.MqttClient(r.url, { clientId: (CLIENT + i).slice(0, 22), user: r.user, pass: r.pass, timeout: 9000, maxRetry: i ? 4 : undefined,
+        onState: function (s) {
+          if (gen !== L.gen) return;
+          updateBadge();
+          if (s === 'open') { L.synced = L.synced && L.peers.size > 0; send({ t: 'hello' }); }
+        },
+        onMessage: function (topic, payload) {
+          if (gen !== L.gen || topic !== L.topic) return;
+          HS.open(L.key, payload, L.topic).then(receive, function () { /* not for us or tampered */ });
+        } });
+      c.subscribe(L.topic); c.connect();
+      L.clients.push(c);
+      return c;
+    }
+    L.clients = [];
+    makeClient(RELAYS[0], 0);
+    setTimeout(function () {
+      if (gen !== L.gen || relayOpen()) return;
+      for (var i = 1; i < RELAYS.length; i++) makeClient(RELAYS[i], i);
+    }, 4500);
+  }
+  function liveBoardOpened() {
+    L.prev = HS.snapshot(board.items, board.name);
+    L.synced = false; L.peers.clear(); L.dirty = false;
+    L.pendingState.forEach(function (t) { clearTimeout(t); }); L.pendingState.clear();
+    var want = board.room ? HS.roomHash(board.room.id, board.room.k) : '';
+    if (location.hash !== want && (want || HS.parseRoomHash(location.hash))) history.replaceState(null, '', location.pathname + location.search + want);
+    connectRoom(board.room || null);
+    send({ t: 'hello' });
+    updateBadge();
+  }
+  function joinRoomFromHash() {
+    var rh = HS.parseRoomHash(location.hash); if (!rh) return;
+    var ix = loadIndex(), found = null;
+    for (var i = 0; i < ix.length && !found; i++) { var b = readBoard(ix[i].id); if (b && b.room && b.room.id === rh.room) found = b; }
+    if (board) saveNow();
+    if (found) { openBoard(found, { keepView: true }); S.view = { x: found.view.x, y: found.view.y, z: found.view.z }; if (!found.items.length) S.view = { x: W / 2, y: H / 2, z: 1 }; invalidate(); }
+    else {
+      var nb = C.createBoard('Shared whiteboard', []); nb.room = { id: rh.room, k: rh.k }; nb.joined = true;
+      openBoard(nb, { fit: false });
+      toast('Joining the live board…');
+    }
+  }
+  async function inviteLive() {
+    commitEdit();
+    if (!board.room) {
+      board.room = { id: HS.newRoomId(), k: HS.newRoomKey() };
+      board.updated = Date.now(); saveNow();
+      history.replaceState(null, '', location.pathname + location.search + HS.roomHash(board.room.id, board.room.k));
+      connectRoom(board.room);
+      renderBoardList();
+    }
+    var url = location.origin + location.pathname + location.search + HS.roomHash(board.room.id, board.room.k);
+    L.lastInvite = url;
+    if (await copyText(url)) toast('Live invite link copied. Anyone with it sees your drawing in real time.');
+    else {
+      var inp = h('input', { type: 'text', readonly: 'readonly', value: url, 'aria-label': 'Invite link' });
+      openModal({ title: 'Copy your live invite link', sub: 'Your browser blocked automatic copying. Copy the link below.', body: h('div', { class: 'linkbox' }, inp), small: true });
+    }
+  }
+  function liveCount() { var n = 0, k = boardKey(); L.peers.forEach(function () { n++; }); return n; }
+  function updateBadge() {
+    var el = $('#live-badge'); if (!el || !board) return;
+    var txt, cls;
+    if (!board.room) { txt = 'Local'; cls = 'local'; }
+    else if (!relayOpen()) { var down = L.clients.length && L.clients.every(function (c) { return c.state === 'down' || c.state === 'gave-up'; }); txt = down ? 'Offline · retrying' : 'Connecting…'; cls = 'wait'; }
+    else { var n = liveCount(); txt = n ? 'Live · ' + (n + 1) + ' here' : 'Live · waiting for others'; cls = n ? 'live' : 'live solo'; }
+    el.className = 'badge ' + cls; el.querySelector('.bt').textContent = txt;
+    el.title = board.room ? 'Live board: changes sync in real time, end-to-end encrypted' : 'This board is saved on this device. Use Invite live to draw together.';
+  }
+  function showLivePanel() {
+    var body = h('div', { class: 'live-panel' });
+    if (board.room) {
+      var list = h('div', { class: 'who' });
+      list.appendChild(h('div', { class: 'who-row' }, h('span', { class: 'dot', style: 'background:' + L.color }), myName() + ' (you)'));
+      L.peers.forEach(function (p) { list.appendChild(h('div', { class: 'who-row' }, h('span', { class: 'dot', style: 'background:' + p.color }), p.name)); });
+      body.appendChild(list);
+      body.appendChild(h('p', { class: 'sub' }, 'Drawings are end-to-end encrypted with the key in your invite link. The relay never sees them.'));
+    } else body.appendChild(h('p', { class: 'sub' }, 'This board is saved on this device. Invite others to draw together in real time.'));
+    openModal({ title: board.room ? 'Live board' : 'Local board', body: body, small: true,
+      actions: [{ label: 'Your name…', onClick: function () { setTimeout(askName, 30); } }, { label: board.room ? 'Copy invite link' : 'Invite live', primary: true, onClick: function () { inviteLive(); } }] });
+  }
+  window.addEventListener('pagehide', function () { if (board) send({ t: 'bye' }); });
+
   // test / debugging hook (read-only helpers)
   self.halo = {
     get board() { return board; }, get store() { return store; }, state: S, core: C,
-    get lastShareUrl() { return lastShareUrl; },
+    get lastShareUrl() { return lastShareUrl; }, live: L, get lastInvite() { return L.lastInvite; },
     toScreen: function (x, y) { var r = cv.getBoundingClientRect(); return { x: r.left + x * S.view.z + S.view.x, y: r.top + y * S.view.z + S.view.y }; },
     render: render, saveNow: saveNow
   };

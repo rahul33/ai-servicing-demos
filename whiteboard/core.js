@@ -43,7 +43,7 @@
 
   // ---------- item factories ----------
   function sticky(o) { return Object.assign({ id: uid(), type: 'sticky', x: 0, y: 0, w: 180, h: 180, color: STICKY_COLORS[0], text: '', author: '' }, o); }
-  function shape(o) { return Object.assign({ id: uid(), type: 'shape', kind: 'rect', x: 0, y: 0, w: 160, h: 100, fill: 'surface', stroke: 'ink', sw: 2, text: '' }, o); }
+  function shape(o) { return Object.assign({ id: uid(), type: 'shape', kind: 'rect', x: 0, y: 0, w: 160, h: 100, fill: 'none', stroke: 'ink', sw: 2.5, text: '' }, o); }
   function textItem(o) { return Object.assign({ id: uid(), type: 'text', x: 0, y: 0, w: 240, h: 40, text: '', size: 24, color: 'ink' }, o); }
   function frame(o) { return Object.assign({ id: uid(), type: 'frame', x: 0, y: 0, w: 400, h: 300, title: 'Frame' }, o); }
   function arrow(o) { return Object.assign({ id: uid(), type: 'arrow', x1: 0, y1: 0, x2: 100, y2: 0, from: null, to: null, color: 'ink', width: 2.5, head: 'end', label: '' }, o); }
@@ -118,7 +118,8 @@
       created: num(raw.created, now, 0, 1e15),
       updated: num(raw.updated, now, 0, 1e15),
       items: items,
-      view: { x: num(v.x, 0), y: num(v.y, 0), z: num(v.z, 1, 0.05, 8) }
+      view: { x: num(v.x, 0), y: num(v.y, 0), z: num(v.z, 1, 0.05, 8) },
+      room: raw.room && typeof raw.room === 'object' && /^[A-Za-z0-9_-]{6,64}$/.test(raw.room.id) && /^[A-Za-z0-9_-]{43}$/.test(raw.room.k) ? { id: raw.room.id, k: raw.room.k } : null
     };
   }
 
@@ -332,48 +333,77 @@
     return out;
   }
 
-  // ---------- store with undo / redo ----------
+  // ---------- store with item-level undo / redo ----------
+  // History entries record only the items a local change touched, so undo never reverts what a collaborator drew.
+  function reorderBy(items, order) {
+    var pos = new Map(); order.forEach(function (id, i) { pos.set(id, i); });
+    var slots = [], picked = [];
+    items.forEach(function (it, i) { if (pos.has(it.id)) { slots.push(i); picked.push(it); } });
+    picked.sort(function (x, y) { return pos.get(x.id) - pos.get(y.id); });
+    var out = items.slice(); slots.forEach(function (s, i) { out[s] = picked[i]; });
+    return out;
+  }
+  function entryBetween(a, b) {
+    var bf = {}, af = {}, any = false;
+    a.m.forEach(function (js, id) { var n = b.m.get(id); if (n !== js) { bf[id] = js; af[id] = n === undefined ? null : n; any = true; } });
+    b.m.forEach(function (js, id) { if (!a.m.has(id)) { bf[id] = null; af[id] = js; any = true; } });
+    var ca = a.o.filter(function (id) { return b.m.has(id); }), cb = b.o.filter(function (id) { return a.m.has(id); });
+    if (!any && ca.join('\n') === cb.join('\n')) return null;
+    return { b: bf, a: af, ob: a.o, oa: b.o };
+  }
   function Store(board) {
-    this.board = board;
-    this.undoStack = [];
-    this.redoStack = [];
-    this.depth = 0;
-    this.txn = null;
-    this.listeners = [];
+    this.board = board; this.undoStack = []; this.redoStack = []; this.depth = 0; this.txn = null; this.listeners = [];
   }
   Store.prototype.on = function (fn) { this.listeners.push(fn); };
   Store.prototype.emit = function (kind) { for (var i = 0; i < this.listeners.length; i++) this.listeners[i](kind); };
-  Store.prototype.snap = function () { return JSON.stringify(this.board.items); };
-  Store.prototype.begin = function () { if (this.depth++ === 0) this.txn = this.snap(); };
+  Store.prototype._snap = function () {
+    var m = new Map(); this.board.items.forEach(function (i) { m.set(i.id, JSON.stringify(i)); });
+    return { m: m, o: this.board.items.map(function (i) { return i.id; }) };
+  };
+  Store.prototype.begin = function () { if (this.depth++ === 0) this.txn = this._snap(); };
   Store.prototype.end = function () {
     if (this.depth === 0) return false;
     if (--this.depth > 0) return false;
-    var now = this.snap(), changed = now !== this.txn;
-    if (changed) {
-      this.undoStack.push(this.txn);
+    var e = entryBetween(this.txn, this._snap());
+    this.txn = null;
+    if (e) {
+      this.undoStack.push(e);
       if (this.undoStack.length > 200) this.undoStack.shift();
       this.redoStack = [];
       this.board.updated = Date.now();
       this.emit('change');
     }
-    this.txn = null;
-    return changed;
+    return !!e;
   };
   Store.prototype.change = function (fn) { this.begin(); try { return fn(this.board.items); } finally { this.end(); } };
   Store.prototype.canUndo = function () { return this.undoStack.length > 0 && this.depth === 0; };
   Store.prototype.canRedo = function () { return this.redoStack.length > 0 && this.depth === 0; };
-  Store.prototype._restore = function (s) { this.board.items = JSON.parse(s); this.board.updated = Date.now(); this.emit('change'); this.emit('restore'); };
+  Store.prototype._applySide = function (map, order) {
+    var items = this.board.items.slice(), idx = new Map(), del = new Set();
+    items.forEach(function (it, i) { idx.set(it.id, i); });
+    Object.keys(map).forEach(function (id) {
+      var js = map[id];
+      if (js === null) del.add(id);
+      else { var it = JSON.parse(js); if (idx.has(id)) items[idx.get(id)] = it; else { idx.set(id, items.length); items.push(it); } }
+    });
+    items = items.filter(function (i) { return !del.has(i.id); });
+    this.board.items = reorderBy(items, order);
+    this.board.updated = Date.now();
+    this.emit('change'); this.emit('restore');
+  };
   Store.prototype.undo = function () {
     if (!this.canUndo()) return false;
-    this.redoStack.push(this.snap());
-    this._restore(this.undoStack.pop());
-    return true;
+    var e = this.undoStack.pop(); this.redoStack.push(e); this._applySide(e.b, e.ob); return true;
   };
   Store.prototype.redo = function () {
     if (!this.canRedo()) return false;
-    this.undoStack.push(this.snap());
-    this._restore(this.redoStack.pop());
-    return true;
+    var e = this.redoStack.pop(); this.undoStack.push(e); this._applySide(e.a, e.oa); return true;
+  };
+  // a collaborator changed these items while a local gesture is open: do not record them as local changes
+  Store.prototype.patchRemote = function (ids) {
+    if (!this.txn) return;
+    var self = this;
+    ids.forEach(function (id) { var it = self.get(id); if (it) self.txn.m.set(id, JSON.stringify(it)); else self.txn.m.delete(id); });
   };
   Store.prototype.get = function (id) { return this.board.items.find(function (i) { return i.id === id; }) || null; };
   Store.prototype.add = function (it) { this.board.items.push(it); return it; };
@@ -504,75 +534,9 @@
     return m ? m[1] : null;
   }
 
-  // ---------- templates ----------
-  function builder() {
-    var items = [];
-    return {
-      items: items,
-      add: function (it) { items.push(it); return it.id; },
-      sticky: function (x, y, text, col, o) { return this.add(sticky(Object.assign({ x: x, y: y, text: text, color: col }, o))); },
-      shape: function (kind, x, y, w, h, text, o) { return this.add(shape(Object.assign({ kind: kind, x: x, y: y, w: w, h: h, text: text }, o))); },
-      text: function (x, y, w, text, size, o) { return this.add(textItem(Object.assign({ x: x, y: y, w: w, h: size * 1.25 + 8, text: text, size: size }, o))); },
-      frame: function (x, y, w, h, title) { return this.add(frame({ x: x, y: y, w: w, h: h, title: title })); },
-      link: function (from, to, label, o) { return this.add(arrow(Object.assign({ from: from, to: to, label: label || '' }, o))); }
-    };
-  }
-  var C = STICKY_COLORS;
-  var TEMPLATES = [
-    { id: 'blank', name: 'Blank board', desc: 'An empty canvas.', build: function () { return []; } },
-    { id: 'brainstorm', name: 'Brainstorm / Affinity map', desc: 'Cluster ideas into themes.', build: function () {
-      var b = builder();
-      b.text(0, -90, 1300, 'How might we make weekly planning faster?', 36);
-      var cols = [
-        ['Quick wins', 0, C[0], ['Shared agenda template', 'Daily 10-minute stand-up', 'Pin priorities in the team channel']],
-        ['Big bets', 440, C[3], ['Automate status reports', 'One planning dashboard', 'Customer feedback loop', 'Quarterly roadmap review']],
-        ['Questions & risks', 880, C[1], ['Who owns the backlog?', 'How do we handle scope creep?', 'Is the process too heavy?']]
-      ];
-      cols.forEach(function (c) {
-        b.frame(c[1], 0, 400, 420, c[0]);
-        c[3].forEach(function (t, i) { b.sticky(c[1] + 20 + (i % 2) * 190, 24 + Math.floor(i / 2) * 190, t, c[2], { w: 170, h: 170 }); });
-      });
-      return b.items;
-    } },
-    { id: 'flowchart', name: 'System flowchart', desc: 'Boxes and arrows that stay attached.', build: function () {
-      var b = builder();
-      b.text(-420, -40, 520, 'Support request flow', 32);
-      var s = b.shape('ellipse', -90, 40, 180, 70, 'Start', { fill: C[2] });
-      var r = b.shape('round', -110, 170, 220, 80, 'New request received');
-      var d = b.shape('diamond', -130, 310, 260, 150, 'Complete information?', { fill: C[0] });
-      var a = b.shape('rect', -110, 520, 220, 80, 'Assign an owner');
-      var n = b.shape('rect', -110, 660, 220, 80, 'Resolve and notify customer');
-      var e = b.shape('ellipse', -90, 800, 180, 70, 'Done', { fill: C[2] });
-      var q = b.shape('rect', 280, 345, 220, 80, 'Ask for more details', { fill: C[5] });
-      b.link(s, r); b.link(r, d); b.link(d, a, 'Yes'); b.link(a, n); b.link(n, e);
-      b.link(d, q, 'No'); b.link(q, r);
-      b.sticky(330, 120, 'Tip: drag any shape and the arrows stay attached.', C[3], { w: 190, h: 150 });
-      return b.items;
-    } },
-    { id: 'retro', name: 'Team retro', desc: 'Went well, to improve, action items.', build: function () {
-      var b = builder();
-      b.text(0, -90, 900, 'Sprint retrospective', 36);
-      var cols = [
-        ['Went well', 0, C[2], [['Shipped on schedule', 'Sam'], ['Great pairing sessions', 'Priya'], ['Clear release notes', 'Alex']]],
-        ['To improve', 340, C[5], [['Too many hand-offs', 'Priya'], ['Flaky test suite', 'Sam'], ['Late design feedback', 'Jo']]],
-        ['Action items', 680, C[3], [['Add test owner rota', 'Alex'], ['Design review on Mondays', 'Jo'], ['Trim the release checklist', 'Sam']]]
-      ];
-      cols.forEach(function (c) {
-        b.frame(c[1], 0, 300, 520, c[0]);
-        c[3].forEach(function (t, i) { b.sticky(c[1] + 20, 24 + i * 160, t[0], c[2], { w: 260, h: 140, author: t[1] }); });
-      });
-      return b.items;
-    } }
-  ];
-  function buildTemplate(id) {
-    var t = TEMPLATES.find(function (x) { return x.id === id; });
-    if (!t) return [];
-    return deepClone(t.build());
-  }
-
   function createBoard(name, items) {
     var now = Date.now();
-    return { v: 1, id: uid(), name: name || 'Untitled board', created: now, updated: now, items: items || [], view: { x: 0, y: 0, z: 1 } };
+    return { v: 1, id: uid(), name: name || 'Untitled board', created: now, updated: now, items: items || [], view: { x: 0, y: 0, z: 1 }, room: null };
   }
 
   return {
@@ -585,7 +549,6 @@
     rectContains: rectContains, distToSegment: distToSegment, hitItem: hitItem, hitTop: hitTop, snapTarget: snapTarget,
     selectionInfo: selectionInfo, resizeRect: resizeRect, prepareMove: prepareMove, applyMove: applyMove, cloneItems: cloneItems,
     Store: Store, wrapLines: wrapLines, fitText: fitText, layoutText: layoutText,
-    encodeShare: encodeShare, decodeShare: decodeShare, parseShareHash: parseShareHash,
-    TEMPLATES: TEMPLATES, buildTemplate: buildTemplate
+    encodeShare: encodeShare, decodeShare: decodeShare, parseShareHash: parseShareHash, reorderBy: reorderBy
   };
 });
