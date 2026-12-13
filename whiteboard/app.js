@@ -194,6 +194,55 @@
     drawCursors();
   }
 
+  // ---------------------------------------------------------------- v1 starter board cleanup
+  // v1 opened first-time visitors on a seeded planner board ("Welcome board" with the
+  // "How might we make weekly planning faster?" heading, three frames and sticky notes).
+  // Returning visitors still have it in localStorage, so drop it on startup. A board that
+  // still carries the seeded heading is removed; one matching only the frames/notes is
+  // removed only if nothing else was added to it.
+  var V1_HEADING = 'How might we make weekly planning faster?';
+  var V1_TEXTS = ['Shared agenda template', 'Daily 10-minute stand-up', 'Pin priorities in the team channel',
+    'Automate status reports', 'One planning dashboard', 'Customer feedback loop', 'Quarterly roadmap review',
+    'Who owns the backlog?', 'How do we handle scope creep?', 'Is the process too heavy?'];
+  var V1_FRAMES = ['Quick wins', 'Big bets', 'Questions & risks'];
+  function isV1Starter(raw) {
+    if (!raw || typeof raw !== 'object' || !Array.isArray(raw.items)) return false;
+    var items = raw.items, heading = false, frames = {}, known = 0, extra = 0;
+    items.forEach(function (it) {
+      if (!it || typeof it !== 'object') return;
+      if (it.type === 'text' && String(it.text || '').trim() === V1_HEADING) { heading = true; return; }
+      if (it.type === 'frame' && V1_FRAMES.indexOf(String(it.title || '').trim()) >= 0) { frames[it.title.trim()] = 1; return; }
+      if (it.type === 'sticky' && V1_TEXTS.indexOf(String(it.text || '').trim()) >= 0) { known++; return; }
+      extra++;
+    });
+    var frameCount = Object.keys(frames).length;
+    var signature = heading || (frameCount === 3 && known >= 5) || (raw.name === 'Welcome board' && frameCount >= 2);
+    // the seeded heading only ever came from v1, so a board that still has it is the old starter board
+    return heading || (signature && extra === 0);
+  }
+  function purgeV1Starter() {
+    var keys = [];
+    try { for (var i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i)); } catch (e) { return 0; }
+    var removed = {}, n = 0;
+    keys.forEach(function (k) {
+      if (!k || !/^halo[.:_-]/.test(k) || /^halo\.(index|current|theme|name|clip)$/.test(k)) return;
+      var raw = LS.get(k, null);
+      var cand = raw && raw.board && typeof raw.board === 'object' ? raw.board : raw;
+      if (isV1Starter(cand)) {
+        LS.del(k); n++;
+        if (k.indexOf('halo.board.') === 0) removed[k.slice(11)] = 1;
+        if (cand.id) removed[cand.id] = 1;
+      }
+    });
+    var ix = loadIndex(), keep = ix.filter(function (e) { return e && !removed[e.id]; });
+    if (keep.length !== ix.length) LS.set('halo.index', keep);
+    var cur = LS.get('halo.current', null);
+    if (cur && (removed[cur] || (n && !LS.get('halo.board.' + cur, null) && keep.length === 0))) LS.del('halo.current');
+    var clip = LS.get('halo.clip', null);
+    if (clip && Array.isArray(clip.items) && clip.items.some(function (it) { return it && String(it.text || '').trim() === V1_HEADING; })) LS.del('halo.clip');
+    return n;
+  }
+
   // ---------------------------------------------------------------- boards / persistence
   function loadIndex() { var ix = LS.get('halo.index', []); return Array.isArray(ix) ? ix : []; }
   function saveIndexEntry(b) {
@@ -955,33 +1004,6 @@
   // ---------------------------------------------------------------- menus
   function closeMenus() { $('#menu-export').hidden = true; }
 
-  // ---------------------------------------------------------------- templates modal
-  function openTemplates() {
-    var grid = h('div', { class: 'tpl-grid' });
-    C.TEMPLATES.forEach(function (t) {
-      var items = C.buildTemplate(t.id);
-      var cvs = R.renderThumb(items, 420, 260, S.theme, 1);
-      if (!items.length) { var c2 = cvs.getContext('2d'); c2.fillStyle = R.THEMES[S.theme].dot; c2.font = '600 20px ' + C.FONT; c2.textAlign = 'center'; c2.fillText('Empty canvas', 210, 135); }
-      var card = h('button', { class: 'tpl', 'data-tpl': t.id, 'aria-label': 'Use template ' + t.name }, cvs, h('div', { class: 'tt' }, h('div', { class: 'tn' }, t.name), h('div', { class: 'td' }, t.desc)));
-      card.addEventListener('click', function () { m.close(); useTemplate(t.id); });
-      grid.appendChild(card);
-    });
-    var m = openModal({ title: 'Templates', sub: 'Start from a ready-made layout. Your current board stays untouched unless it is empty.', body: grid, actions: [{ label: 'Close' }] });
-  }
-  function useTemplate(id) {
-    var t = C.TEMPLATES.filter(function (x) { return x.id === id; })[0]; if (!t) return;
-    var items = C.buildTemplate(id);
-    commitEdit();
-    if (!board.items.length) {
-      store.change(function () { items.forEach(function (i) { store.add(i); }); });
-      if (id !== 'blank') { board.name = t.name; $('#board-name').value = t.name; document.title = t.name + ' · Halo Whiteboard'; }
-      S.selection = new Set(); fitContent(false); saveNow(); refreshUI();
-    } else {
-      createBoardAndOpen(id === 'blank' ? 'Untitled board' : t.name, items, true);
-    }
-    toast(id === 'blank' ? 'New blank board' : 'Template ready: ' + t.name);
-  }
-
   function showHelp() {
     var rows = [['Pen', 'P'], ['Highlighter', 'L'], ['Eraser', 'E'], ['Arrow', 'A'], ['Rectangle', 'R'], ['Ellipse', 'O'], ['Diamond', 'D'], ['Text', 'T'], ['Select / move', 'V'], ['Hand / pan', 'H or hold Space'],
       ['Undo / redo', 'Ctrl/Cmd+Z / +Shift+Z'], ['Duplicate', 'Ctrl/Cmd+D'], ['Copy / paste', 'Ctrl/Cmd+C / V'], ['Select all', 'Ctrl/Cmd+A'], ['Delete', 'Del or Backspace'], ['Zoom', 'Wheel, pinch or + / -'], ['Reset zoom', 'Ctrl/Cmd+0'], ['Fit content', 'Shift+1'], ['Edit text', 'Double-click'], ['Nudge', 'Arrow keys']];
@@ -989,7 +1011,6 @@
     rows.forEach(function (r) { box.appendChild(h('div', null, h('span', null, r[0]), h('kbd', null, r[1]))); });
     openModal({ title: 'Keyboard shortcuts', body: box });
   }
-
   // ---------------------------------------------------------------- share / export / import
   function boardUrl(code) { return location.origin + location.pathname + location.search + '#board=' + code; }
   async function copyText(text) {
@@ -1125,6 +1146,7 @@
   async function boot() {
     hydrateIcons(document);
     buildToolbar();
+    purgeV1Starter();
     S.name = LS.get('halo.name', '') || '';
     updateNameChip();
     var th = LS.get('halo.theme', null);
