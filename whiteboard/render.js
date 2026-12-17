@@ -235,28 +235,45 @@
       ctx.fillRect(m.x, m.y, m.w, m.h); ctx.strokeRect(m.x, m.y, m.w, m.h); ctx.restore();
     }
     if (o.selection && o.selection.size) {
-      var info = C.selectionInfo(items, o.selection), z = view.z;
+      var info = C.selectionInfo(items, o.selection), z = view.z, coarse = !!o.coarse;
       if (info) {
-        ctx.save(); ctx.strokeStyle = th.accent; ctx.lineWidth = 1.5 / z;
+        ctx.save(); ctx.strokeStyle = th.accent; ctx.lineWidth = 2 / z;
         if (info.kind === 'multi') {
-          ctx.setLineDash([5 / z, 4 / z]);
           o.selection.forEach(function (id) { var s = byId.get(id); if (s) { var b = C.boundsOf(s, byId); ctx.strokeRect(b.x, b.y, b.w, b.h); } });
+          ctx.globalAlpha = 0.07; ctx.fillStyle = th.accent;
+          ctx.fillRect(info.rect.x - 4 / z, info.rect.y - 4 / z, info.rect.w + 8 / z, info.rect.h + 8 / z);
+          ctx.globalAlpha = 1; ctx.setLineDash([5 / z, 4 / z]);
           ctx.strokeRect(info.rect.x - 4 / z, info.rect.y - 4 / z, info.rect.w + 8 / z, info.rect.h + 8 / z);
         } else if (info.kind === 'arrow') {
           var e = C.arrowEnds(info.item, byId);
-          ctx.globalAlpha = 0.35; ctx.lineWidth = (info.item.width + 6) / z * z; ctx.beginPath(); ctx.moveTo(e.p1.x, e.p1.y); ctx.lineTo(e.p2.x, e.p2.y); ctx.stroke();
+          ctx.globalAlpha = 0.35; ctx.lineWidth = info.item.width + 8 / z; ctx.beginPath(); ctx.moveTo(e.p1.x, e.p1.y); ctx.lineTo(e.p2.x, e.p2.y); ctx.stroke();
+          ctx.globalAlpha = 1; ctx.lineWidth = 2 / z; ctx.setLineDash([5 / z, 4 / z]);
+          ctx.strokeRect(info.rect.x, info.rect.y, info.rect.w, info.rect.h);
         } else if (info.kind === 'stroke') {
-          ctx.setLineDash([5 / z, 4 / z]); ctx.strokeRect(info.rect.x - 3 / z, info.rect.y - 3 / z, info.rect.w + 6 / z, info.rect.h + 6 / z);
+          var pad = 6 / z;
+          ctx.globalAlpha = 0.10; ctx.fillStyle = th.accent;
+          ctx.fillRect(info.rect.x - pad, info.rect.y - pad, info.rect.w + pad * 2, info.rect.h + pad * 2);
+          ctx.globalAlpha = 1; ctx.setLineDash([]);
+          ctx.strokeRect(info.rect.x - pad, info.rect.y - pad, info.rect.w + pad * 2, info.rect.h + pad * 2);
         } else {
-          var r = info.rect; ctx.strokeRect(r.x, r.y, r.w, r.h);
+          var rct = info.rect;
+          ctx.globalAlpha = 0.06; ctx.fillStyle = th.accent; ctx.fillRect(rct.x, rct.y, rct.w, rct.h);
+          ctx.globalAlpha = 1; ctx.strokeRect(rct.x, rct.y, rct.w, rct.h);
         }
         ctx.restore();
-        ctx.save(); ctx.fillStyle = '#fff'; ctx.strokeStyle = th.accent; ctx.lineWidth = 1.6 / z;
+        ctx.save(); ctx.fillStyle = '#fff'; ctx.strokeStyle = th.accent; ctx.lineWidth = 1.75 / z;
+        var base = coarse ? 18 : 11;
         info.handles.forEach(function (hd) {
-          var s = 9 / z;
+          var s = (hd.name === 'move' ? base + 8 : base) / z;
           ctx.beginPath();
-          if (info.kind === 'arrow') ctx.arc(hd.x, hd.y, 5.5 / z, 0, Math.PI * 2); else rr(ctx, hd.x - s / 2, hd.y - s / 2, s, s, 2 / z);
+          if (info.kind === 'arrow' || hd.name === 'move') ctx.arc(hd.x, hd.y, s / 2, 0, Math.PI * 2);
+          else rr(ctx, hd.x - s / 2, hd.y - s / 2, s, s, 3 / z);
           ctx.fill(); ctx.stroke();
+          if (hd.name === 'move') {
+            ctx.beginPath(); ctx.fillStyle = th.accent;
+            ctx.arc(hd.x, hd.y, Math.max(1.5, 2.2 / z), 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#fff';
+          }
         });
         ctx.restore();
       }

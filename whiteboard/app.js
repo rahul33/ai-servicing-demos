@@ -77,7 +77,7 @@
   var S = {
     tool: 'pen', shapeKind: 'rect', theme: 'light', name: '',
     view: { x: 0, y: 0, z: 1 }, selection: new Set(), editing: null, gesture: null, space: false,
-    pointers: new Map(), marquee: null, ghost: null, snapId: null, eraser: null, lastTap: null, pendingRemote: null, ignoreUntilUp: false, anim: null,
+    pointers: new Map(), marquee: null, ghost: null, snapId: null, eraser: null, lastTap: null, pendingRemote: null, ignoreUntilUp: false, anim: null, coarse: false,
     def: {
       sticky: { color: C.STICKY_COLORS[0] },
       shape: { kind: 'rect', fill: 'none', stroke: 'ink' },
@@ -231,8 +231,8 @@
     var g = S.gesture;
     R.drawScene(ctx, board, {
       theme: S.theme, view: S.view, width: W, height: H, dpr: dpr, grid: true, selection: S.selection,
-      editingId: editingId(), snapId: S.snapId, marquee: S.marquee, ghost: S.ghost,
-      eraser: S.tool === 'eraser' && S.eraser ? { x: S.eraser.x, y: S.eraser.y, r: 11 / S.view.z } : null
+      editingId: editingId(), snapId: S.snapId, marquee: S.marquee, ghost: S.ghost, coarse: !!S.coarse,
+      eraser: S.tool === 'eraser' && S.eraser ? { x: S.eraser.x, y: S.eraser.y, r: (S.coarse ? 16 : 11) / S.view.z } : null
     });
     $('#zoom-label').textContent = Math.round(S.view.z * 100) + '%';
     $('#empty-hint').hidden = board.items.length > 0 || !!g || !!S.editing;
@@ -313,6 +313,19 @@
     contentDirty = false;
     if (!$('#drawer').hidden) renderBoardList();
   }
+  // Explicit save keeps every mark as a movable object and lands you in Select so you can pull them.
+  function saveBoardExplicit() {
+    if (!board) return;
+    commitEdit();
+    saveNow();
+    if (board.items.length) {
+      S.tool = 'select';
+      refreshUI();
+      updateCursor();
+      invalidate();
+      toast('Saved. Drag any object to move it.');
+    } else toast('Saved');
+  }
 
   function openBoard(b, opts) {
     commitEdit();
@@ -324,9 +337,10 @@
     LS.set('halo.current', b.id);
     $('#board-name').value = b.name;
     document.title = b.name + ' · Halo Whiteboard';
+    S.tool = b.items.length ? 'select' : 'pen';
     if (!opts || opts.fit !== false) { if (b.items.length && !(opts && opts.keepView)) fitContent(false); else if (!b.items.length) { S.view = { x: W / 2, y: H / 2, z: 1 }; } }
     persistBoard(b);
-    refreshUI(); invalidate();
+    refreshUI(); updateCursor(); invalidate();
     if (!$('#drawer').hidden) renderBoardList();
     liveBoardOpened();
   }
@@ -594,7 +608,7 @@
   }
   function updateCursor() {
     var c = 'default';
-    if (S.gesture && S.gesture.type === 'pan') c = 'grabbing';
+    if (S.gesture && (S.gesture.type === 'pan' || (S.gesture.type === 'move' && S.gesture.started))) c = 'grabbing';
     else if (S.space || S.tool === 'hand') c = 'grab';
     else if (S.tool === 'text') c = 'text';
     else if (S.tool !== 'select') c = 'crosshair';
@@ -602,18 +616,107 @@
   }
 
   // ---------------------------------------------------------------- hit helpers
+  function pointerMetrics(e) {
+    var touch = !!(S.coarse || (e && e.pointerType === 'touch'));
+    var z = Math.max(0.05, S.view.z || 1);
+    return {
+      touch: touch,
+      tol: (touch ? 18 : 8) / z,
+      minRadius: (touch ? 26 : 14) / z,
+      maxBox: (touch ? 168 : 112) / z,
+      moveSlop: touch ? 8 : 3,
+      grabSlop: touch ? 18 : 12
+    };
+  }
+  function hitOpt(m) { return { minRadius: m.minRadius, maxBox: m.maxBox }; }
   function hitHandle(e) {
     if (S.tool !== 'select') return null;
     var info = C.selectionInfo(board.items, S.selection);
     if (!info || !info.handles.length) return null;
-    var r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, rad = e.pointerType === 'touch' ? 16 : 9;
+    var r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+    var touch = e.pointerType === 'touch' || S.coarse;
+    var rad = touch ? 28 : 14;
+    var p = evWorld(e);
+    // The inside of a box moves. Resize handles only win out near the rim, so a pull doesn't resize.
+    if (info.kind === 'rect' && info.rect && info.rect.w > 0 && info.rect.h > 0) {
+      var inset = (rad + 6) / S.view.z, box = info.rect;
+      if (box.w > inset * 2 && box.h > inset * 2 && p.x > box.x + inset && p.x < box.x + box.w - inset && p.y > box.y + inset && p.y < box.y + box.h - inset) return null;
+    }
+    var best = null, bestD = Infinity;
     for (var i = 0; i < info.handles.length; i++) {
       var hd = info.handles[i], px = hd.x * S.view.z + S.view.x, py = hd.y * S.view.z + S.view.y;
-      if (Math.abs(px - sx) <= rad && Math.abs(py - sy) <= rad) return { handle: hd, info: info };
+      var d = Math.hypot(px - sx, py - sy), need = hd.name === 'move' ? rad + 8 : rad;
+      if (d <= need && d < bestD) { best = { handle: hd, info: info }; bestD = d; }
     }
-    return null;
+    return best;
   }
-  var RESIZE_CURSORS = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', p1: 'crosshair', p2: 'crosshair' };
+  var RESIZE_CURSORS = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', p1: 'move', p2: 'move', move: 'move' };
+  function selectionGrab(p, pad) {
+    if (S.tool !== 'select' || !S.selection.size) return false;
+    var info = C.selectionInfo(board.items, S.selection);
+    if (!info || !info.rect) return false;
+    var r = info.rect, m = pad || 0;
+    return p.x >= r.x - m && p.x <= r.x + r.w + m && p.y >= r.y - m && p.y <= r.y + r.h + m;
+  }
+  function clearGrabTimer(g) { if (g && g.grabTimer) { clearTimeout(g.grabTimer); g.grabTimer = 0; } }
+  // Press-and-hold on an existing mark picks it up instead of drawing over it.
+  function armGrab(g, hit) {
+    if (!hit || !g) return;
+    clearGrabTimer(g);
+    g.grabHit = hit;
+    g.grabTimer = setTimeout(function () {
+      g.grabTimer = 0;
+      if (S.gesture !== g || g.grabbed || g.grabSlop) return;
+      if (g.type !== 'draw' && g.type !== 'arrow' && g.type !== 'create') return;
+      if (g.type !== 'create' && !g.pending) return;
+      beginMoveFromGrab(g, hit);
+    }, 340);
+  }
+  function beginMoveFromGrab(g, hit) {
+    g.grabbed = true;
+    g.pending = false;
+    clearGrabTimer(g);
+    if (g.item) {
+      store.remove(new Set([g.item.id]));
+      g.item = null;
+      if (g.txn) { g.txn = false; store.end(); }
+      markDirty();
+    }
+    S.tool = 'select';
+    S.selection = new Set([hit.id]);
+    g.type = 'move';
+    g.hitId = hit.id;
+    g.wasSelected = true;
+    g.shift = false;
+    g.started = false;
+    g.p0 = g.lastP || g.p0;
+    g.down.moved = false;
+    refreshUI();
+    updateCursor();
+    invalidate();
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (err) { /* ignore */ }
+  }
+  function commitPendingMark(g) {
+    if (!g.pending || g.item) return;
+    g.pending = false;
+    clearGrabTimer(g);
+    var p0 = g.p0;
+    store.begin();
+    if (g.type === 'arrow') {
+      var from = g.arrowFrom;
+      var a = C.arrow(Object.assign({ x1: p0.x, y1: p0.y, x2: p0.x, y2: p0.y, from: from ? from.id : null }, S.def.arrow));
+      store.add(a);
+      g.item = a;
+      S.snapId = from ? from.id : null;
+    } else {
+      var tool = g.drawTool || 'pen', dfn = S.def[tool];
+      var s = C.stroke({ pts: [[C.round1(p0.x), C.round1(p0.y)]], color: dfn.color, width: dfn.width, hl: tool === 'hl' });
+      store.add(s);
+      g.item = s;
+    }
+    g.txn = true;
+    invalidate();
+  }
 
   // ---------------------------------------------------------------- pointer handling
   function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -626,68 +729,107 @@
   }
   function cancelGesture() {
     var g = S.gesture; if (!g) return;
+    clearGrabTimer(g);
     S.gesture = null; S.marquee = null; S.ghost = null; S.snapId = null;
-    if (g.type === 'draw' || g.type === 'arrow') store.remove(new Set([g.item.id]));
+    if ((g.type === 'draw' || g.type === 'arrow') && g.item) store.remove(new Set([g.item.id]));
     if (g.txn) store.end();
     invalidate(); flushRemote();
+  }
+  function gestureOwner(g) {
+    if (!g) return null;
+    if (g.pointerId != null) return g.pointerId;
+    if (g.down && g.down.pointerId != null) return g.down.pointerId;
+    return null;
   }
 
   function onDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
+    if (e.pointerType === 'touch') { S.coarse = true; e.preventDefault(); }
     closeMenus();
     if (S.editing) commitEdit();
     cv.focus({ preventScroll: true });
     try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     S.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     cancelAnim();
-    if (S.pointers.size === 2) { startPinch(); return; }
+    if (S.pointers.size === 2) {
+      var active = S.gesture;
+      // Keep a pull that is already following the finger. A second touch before that still pans.
+      if (active && active.started && (active.type === 'move' || active.type === 'resize' || active.type === 'endpoint')) return;
+      startPinch();
+      return;
+    }
     if (S.pointers.size > 2 || S.ignoreUntilUp) return;
     if (e.button === 1 || S.space || S.tool === 'hand') {
       e.preventDefault();
-      S.gesture = { type: 'pan', sx: e.clientX, sy: e.clientY, vx: S.view.x, vy: S.view.y };
+      S.gesture = { type: 'pan', pointerId: e.pointerId, sx: e.clientX, sy: e.clientY, vx: S.view.x, vy: S.view.y };
       updateCursor(); return;
     }
-    var p = evWorld(e), tol = (e.pointerType === 'touch' ? 10 : 5) / S.view.z, items = board.items;
-    var down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+    var m = pointerMetrics(e);
+    var p = evWorld(e), items = board.items;
+    var down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, touch: m.touch, pointerId: e.pointerId };
     switch (S.tool) {
       case 'select': {
         var hh = hitHandle(e);
         if (hh) {
+          if (hh.handle.name === 'move') {
+            S.gesture = { type: 'move', p0: p, hitId: hh.info.item ? hh.info.item.id : null, wasSelected: true, shift: !!e.shiftKey, started: false, down: down };
+            return;
+          }
           store.begin();
           var it = hh.info.item;
           if (hh.info.kind === 'arrow') S.gesture = { type: 'endpoint', which: hh.handle.name, item: it, txn: true, down: down };
           else S.gesture = { type: 'resize', handle: hh.handle.name, item: it, start: C.rectOf(it), p0: p, txn: true, down: down };
           return;
         }
-        var hit = C.hitTop(items, p.x, p.y, tol), was = false, toggledOff = false;
+        var hit = C.hitTop(items, p.x, p.y, m.tol, hitOpt(m)), was = false, toggledOff = false;
         if (hit) {
           was = S.selection.has(hit.id);
           if (e.shiftKey) { if (was) { S.selection.delete(hit.id); toggledOff = true; } else S.selection.add(hit.id); }
           else if (!was) S.selection = new Set([hit.id]);
           refreshUI(); invalidate();
           if (toggledOff) { S.gesture = { type: 'none', down: down }; return; }
-          S.gesture = { type: 'move', p0: p, hitId: hit.id, wasSelected: was, shift: e.shiftKey, started: false, down: down };
+          S.gesture = { type: 'move', p0: p, hitId: hit.id, wasSelected: was, shift: !!e.shiftKey, started: false, down: down };
+        } else if (selectionGrab(p, m.minRadius)) {
+          S.gesture = { type: 'move', p0: p, hitId: null, wasSelected: true, shift: false, started: false, down: down };
         } else {
           if (!e.shiftKey) { if (S.selection.size) { S.selection = new Set(); refreshUI(); } }
           S.gesture = { type: 'marquee', p0: p, base: new Set(S.selection), down: down };
         }
         invalidate(); return;
       }
-      case 'sticky': case 'shape': case 'frame': case 'text':
-        S.gesture = { type: 'create', tool: S.tool, p0: p, down: down }; return;
+      case 'sticky': case 'shape': case 'frame': case 'text': {
+        var grabC = C.hitTop(items, p.x, p.y, m.tol, hitOpt(m));
+        S.gesture = { type: 'create', tool: S.tool, p0: p, down: down, pending: !!grabC, grabHit: grabC };
+        armGrab(S.gesture, grabC);
+        return;
+      }
       case 'arrow': {
-        var from = C.snapTarget(items, p.x, p.y, tol, null);
+        var grabA = C.hitTop(items, p.x, p.y, m.tol, hitOpt(m));
+        var from = C.snapTarget(items, p.x, p.y, m.tol, null);
+        if (grabA) {
+          S.gesture = { type: 'arrow', pending: true, p0: p, down: down, item: null, txn: false, arrowFrom: from };
+          armGrab(S.gesture, grabA);
+          return;
+        }
         store.begin();
         var a = C.arrow(Object.assign({ x1: p.x, y1: p.y, x2: p.x, y2: p.y, from: from ? from.id : null }, S.def.arrow));
         store.add(a);
         S.snapId = from ? from.id : null;
-        S.gesture = { type: 'arrow', item: a, txn: true, down: down }; invalidate(); return;
+        S.gesture = { type: 'arrow', item: a, txn: true, pending: false, down: down };
+        invalidate(); return;
       }
       case 'pen': case 'hl': {
+        var grabS = C.hitTop(items, p.x, p.y, m.tol, hitOpt(m));
+        if (grabS) {
+          S.gesture = { type: 'draw', pending: true, drawTool: S.tool, p0: p, down: down, item: null, txn: false };
+          armGrab(S.gesture, grabS);
+          return;
+        }
         store.begin();
-        var d = S.def[S.tool], s = C.stroke({ pts: [[C.round1(p.x), C.round1(p.y)]], color: d.color, width: d.width, hl: S.tool === 'hl' });
-        store.add(s);
-        S.gesture = { type: 'draw', item: s, txn: true, down: down }; invalidate(); return;
+        var dInk = S.def[S.tool], sInk = C.stroke({ pts: [[C.round1(p.x), C.round1(p.y)]], color: dInk.color, width: dInk.width, hl: S.tool === 'hl' });
+        store.add(sInk);
+        S.gesture = { type: 'draw', item: sInk, txn: true, pending: false, drawTool: S.tool, down: down };
+        invalidate(); return;
       }
       case 'eraser':
         store.begin();
@@ -697,7 +839,7 @@
   }
 
   function eraseAt(p) {
-    var r = 11 / S.view.z, ids = new Set();
+    var r = (S.coarse ? 16 : 11) / S.view.z, ids = new Set();
     board.items.forEach(function (it) { if (it.type === 'stroke' && C.hitItem(it, p.x, p.y, r, null)) ids.add(it.id); });
     if (ids.size) { store.remove(ids); invalidate(); }
   }
@@ -711,10 +853,16 @@
     if (!g) {
       if (S.tool === 'select' && e.pointerType !== 'touch' && !S.space) {
         var hh = hitHandle(e);
-        cv.style.cursor = hh ? (RESIZE_CURSORS[hh.handle.name] || 'default') : 'default';
+        if (hh) cv.style.cursor = RESIZE_CURSORS[hh.handle.name] || 'default';
+        else {
+          var hp = evWorld(e), hm = pointerMetrics(e);
+          cv.style.cursor = (C.hitTop(board.items, hp.x, hp.y, hm.tol, hitOpt(hm)) || selectionGrab(hp, hm.minRadius)) ? 'move' : 'default';
+        }
       }
       return;
     }
+    var owner = gestureOwner(g);
+    if (g.type !== 'pinch' && owner != null && e.pointerId !== owner) return;
     if (g.type === 'pinch') {
       if (S.pointers.size < 2) return;
       var pts = Array.from(S.pointers.values()), a = pts[0], b = pts[1];
@@ -731,14 +879,16 @@
       viewChanged(); return;
     }
     var p = evWorld(e), z = S.view.z;
+    g.lastP = p;
     markDirty();
-    if (!g.down.moved && Math.hypot(e.clientX - g.down.x, e.clientY - g.down.y) > 3) g.down.moved = true;
+    if (g.down && !g.down.moved && Math.hypot(e.clientX - g.down.x, e.clientY - g.down.y) > (g.down.touch ? 8 : 3)) g.down.moved = true;
     switch (g.type) {
       case 'move': {
         if (!g.down.moved) return;
         if (!g.started) {
           g.started = true; store.begin(); g.txn = true;
           g.prep = C.prepareMove(board.items, S.selection);
+          updateCursor();
         }
         C.applyMove(board.items, g.prep.startMap, p.x - g.p0.x, p.y - g.p0.y);
         invalidate(); break;
@@ -770,17 +920,33 @@
         S.selection = sel; invalidate(); break;
       }
       case 'create': {
+        if (g.grabHit && !g.grabbed && !g.grabSlop) {
+          if (Math.hypot(e.clientX - g.down.x, e.clientY - g.down.y) > (g.down.touch ? 18 : 12)) { g.grabSlop = true; g.pending = false; clearGrabTimer(g); }
+          else return;
+        }
         if (!g.down.moved) return;
         S.ghost = { x: Math.min(g.p0.x, p.x), y: Math.min(g.p0.y, p.y), w: Math.abs(p.x - g.p0.x), h: Math.abs(p.y - g.p0.y) };
         invalidate(); break;
       }
       case 'arrow': {
+        if (g.pending && !g.grabbed) {
+          if (Math.hypot(e.clientX - g.down.x, e.clientY - g.down.y) <= (g.down.touch ? 18 : 12)) return;
+          g.grabSlop = true;
+          commitPendingMark(g);
+        }
+        if (!g.item) return;
         var a2 = g.item, t2 = C.snapTarget(board.items, p.x, p.y, 8 / z, a2.from);
         a2.x2 = C.round1(p.x); a2.y2 = C.round1(p.y); a2.to = null;
         g.target = t2; S.snapId = t2 ? t2.id : (a2.from || null);
         invalidate(); break;
       }
       case 'draw': {
+        if (g.pending && !g.grabbed) {
+          if (Math.hypot(e.clientX - g.down.x, e.clientY - g.down.y) <= (g.down.touch ? 18 : 12)) return;
+          g.grabSlop = true;
+          commitPendingMark(g);
+        }
+        if (!g.item) return;
         var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
         if (!evs.length) evs = [e];
         var pts2 = g.item.pts;
@@ -805,13 +971,25 @@
       if (ig) return;
     } else if (g && g.type === 'pinch') { if (S.pointers.size < 2) { S.gesture = null; } return; }
     if (!g) return;
+    var ownerUp = gestureOwner(g);
+    if (g.type !== 'pinch' && ownerUp != null && e.pointerId !== ownerUp) return;
+    clearGrabTimer(g);
     var p = evWorld(e), clickLike = !g.down || !g.down.moved;
+    var now = performance.now();
+    var isDouble = !!(S.lastTap && now - S.lastTap.t < 420 && Math.hypot(S.lastTap.x - e.clientX, S.lastTap.y - e.clientY) < 14);
     S.gesture = null; S.marquee = null; S.ghost = null; S.snapId = null;
     switch (g.type) {
       case 'pan': updateCursor(); saveSoon(); break;
       case 'move':
         if (g.started) store.end();
-        else if (!g.shift && g.wasSelected && S.selection.size > 1) select([g.hitId]);
+        else if (!g.grabbed && !g.shift && g.wasSelected && S.selection.size > 1 && g.hitId) select([g.hitId]);
+        else if (!g.grabbed && !isDouble && !g.shift && clickLike && g.wasSelected && S.selection.size === 1 && g.hitId) {
+          var mm = pointerMetrics(e);
+          var stack = C.hitStack(board.items, p.x, p.y, mm.tol, hitOpt(mm)), ix = -1, si;
+          for (si = 0; si < stack.length; si++) if (stack[si].id === g.hitId) { ix = si; break; }
+          if (ix >= 0 && stack.length > 1) select([stack[(ix + 1) % stack.length].id]);
+        }
+        updateCursor();
         break;
       case 'resize': store.end(); break;
       case 'endpoint': {
@@ -822,6 +1000,7 @@
       case 'marquee': refreshUI(); break;
       case 'create': finishCreate(g, p); break;
       case 'arrow': {
+        if (g.pending || !g.item) break;
         var a = g.item;
         if (g.target) a.to = g.target.id;
         var ends = C.arrowEnds(a, C.mapById(board.items));
@@ -829,15 +1008,20 @@
         else { store.end(); select([a.id]); S.tool = 'select'; refreshUI(); updateCursor(); }
         break;
       }
-      case 'draw': store.end(); break;
+      case 'draw':
+        if (g.pending) {
+          var tool = g.drawTool || 'pen', dfn = S.def[tool];
+          var dot = C.stroke({ pts: [[C.round1(g.p0.x), C.round1(g.p0.y)]], color: dfn.color, width: dfn.width, hl: tool === 'hl' });
+          store.change(function () { store.add(dot); });
+        } else if (g.txn) store.end();
+        break;
       case 'erase': store.end(); break;
     }
     invalidate();
     flushRemote();
     if (S.refitPending && !S.gesture) { S.refitPending = false; setTimeout(function () { refitIfFollowing(true); }, 0); }
-    if (S.tool === 'select' && g.type !== 'pan' && g.type !== 'pinch' && clickLike && g.type !== 'create') {
-      var now = performance.now(), lt = S.lastTap;
-      if (lt && now - lt.t < 420 && Math.hypot(lt.x - e.clientX, lt.y - e.clientY) < 12) { S.lastTap = null; handleDouble(p); }
+    if (S.tool === 'select' && g.type !== 'pan' && g.type !== 'pinch' && clickLike && !g.grabbed && g.type !== 'create') {
+      if (isDouble) { S.lastTap = null; handleDouble(p); }
       else S.lastTap = { t: now, x: e.clientX, y: e.clientY };
     } else S.lastTap = null;
   }
@@ -870,7 +1054,7 @@
   }
 
   function handleDouble(p) {
-    var tol = 6 / S.view.z, hit = C.hitTop(board.items, p.x, p.y, tol);
+    var m = pointerMetrics(null), hit = C.hitTop(board.items, p.x, p.y, m.tol, hitOpt(m));
     if (hit) {
       select([hit.id]);
       if (hit.type === 'stroke') return;
@@ -909,8 +1093,9 @@
         case 'v': pasteClip(); break;
         case 'a': select(board.items.map(function (i) { return i.id; })); break;
         case '0': resetZoom(); break;
-        case ']': if (S.selection.size) store.change(function () { store.toFront(S.selection); }); break;
-        case '[': if (S.selection.size) store.change(function () { store.toBack(S.selection); }); break;
+        case ']': if (S.selection.size) store.change(function () { if (e.shiftKey) store.toFront(S.selection); else store.bringForward(S.selection); }); break;
+        case '[': if (S.selection.size) store.change(function () { if (e.shiftKey) store.toBack(S.selection); else store.sendBackward(S.selection); }); break;
+        case 's': saveBoardExplicit(); break;
         case '=': case '+': zoomButton(1.25); break;
         case '-': zoomButton(0.8); break;
         default: handled = false;
@@ -955,6 +1140,20 @@
     return g;
   }
   function common(items, key) { var v = items.length ? items[0][key] : undefined; for (var i = 1; i < items.length; i++) if (items[i][key] !== v) return null; return v; }
+  function overlapStack(it) {
+    if (!it) return [];
+    var b = C.boundsOf(it, C.mapById(board.items));
+    var m = pointerMetrics(null);
+    return C.hitStack(board.items, b.x + b.w / 2, b.y + b.h / 2, m.tol, hitOpt(m));
+  }
+  function overlapCount(it) { return overlapStack(it).length; }
+  function cycleUnder(id) {
+    var stack = overlapStack(store.get(id));
+    if (stack.length < 2) return;
+    var ix = 0, i;
+    for (i = 0; i < stack.length; i++) if (stack[i].id === id) { ix = i; break; }
+    select([stack[(ix + 1) % stack.length].id]);
+  }
 
   function setProp(type, key, value) {
     var items = selItems().filter(function (i) { return i.type === type; });
@@ -1020,9 +1219,15 @@
     });
     if (sel.length) {
       bar.appendChild(h('span', { class: 'psep' }));
-      [['dup', 'copy', 'Duplicate (Ctrl/Cmd+D)', duplicateSelection], ['front', 'front', 'Bring to front (Ctrl/Cmd+])', function () { store.change(function () { store.toFront(S.selection); }); }],
-        ['back', 'back', 'Send to back (Ctrl/Cmd+[)', function () { store.change(function () { store.toBack(S.selection); }); }], ['del', 'trash', 'Delete (Del)', deleteSelection]].forEach(function (a) {
-        bar.appendChild(h('button', { class: 'pbtn' + (a[0] === 'del' ? ' danger' : ''), title: a[2], 'aria-label': a[2], 'data-act': a[0], html: icon(a[1]), onclick: function () { a[3](); refreshUI(); invalidate(); } }));
+      if (sel.length === 1 && overlapCount(sel[0]) > 1) {
+        bar.appendChild(h('button', { class: 'pbtn txt', title: 'Select the overlapping object underneath', 'aria-label': 'Select underneath', 'data-act': 'under',
+          onclick: function () { cycleUnder(sel[0].id); } }, 'Under'));
+      }
+      [['dup', 'copy', 'Duplicate (Ctrl/Cmd+D)', function () { duplicateSelection(); }],
+        ['front', 'front', 'Bring forward (Ctrl/Cmd+]) · Shift sends to front', function (ev) { store.change(function () { if (ev && ev.shiftKey) store.toFront(S.selection); else store.bringForward(S.selection); }); }],
+        ['back', 'back', 'Send backward (Ctrl/Cmd+[) · Shift sends to back', function (ev) { store.change(function () { if (ev && ev.shiftKey) store.toBack(S.selection); else store.sendBackward(S.selection); }); }],
+        ['del', 'trash', 'Delete (Del)', function () { deleteSelection(); }]].forEach(function (a) {
+        bar.appendChild(h('button', { class: 'pbtn' + (a[0] === 'del' ? ' danger' : ''), title: a[2], 'aria-label': a[2], 'data-act': a[0], html: icon(a[1]), onclick: function (ev) { a[3](ev); refreshUI(); invalidate(); } }));
         bar.lastChild.firstChild.style.cssText = 'width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round';
       });
     }
@@ -1055,6 +1260,7 @@
 
   function showHelp() {
     var rows = [['Pen', 'P'], ['Highlighter', 'L'], ['Eraser', 'E'], ['Arrow', 'A'], ['Rectangle', 'R'], ['Ellipse', 'O'], ['Diamond', 'D'], ['Text', 'T'], ['Select / move', 'V'], ['Hand / pan', 'H or hold Space'],
+      ['Pull a mark', 'Select it, or hold it'], ['Save', 'Ctrl/Cmd+S'], ['Bring forward', 'Ctrl/Cmd+]'], ['Send backward', 'Ctrl/Cmd+['], ['To front / back', 'Ctrl/Cmd+Shift+] / ['],
       ['Undo / redo', 'Ctrl/Cmd+Z / +Shift+Z'], ['Duplicate', 'Ctrl/Cmd+D'], ['Copy / paste', 'Ctrl/Cmd+C / V'], ['Select all', 'Ctrl/Cmd+A'], ['Delete', 'Del or Backspace'], ['Zoom', 'Wheel, pinch or + / -'], ['Reset zoom', 'Ctrl/Cmd+0'], ['Fit content', 'Shift+1'], ['Edit text', 'Double-click'], ['Nudge', 'Arrow keys']];
     var box = h('div', { class: 'keys' });
     rows.forEach(function (r) { box.appendChild(h('div', null, h('span', null, r[0]), h('kbd', null, r[1]))); });
@@ -1180,7 +1386,7 @@
     $('#menu-export').addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return; closeMenus();
       var act = b.getAttribute('data-act');
-      if (act === 'png') exportPNG(); else if (act === 'json') exportJSON(); else if (act === 'import') $('#file-input').click();
+      if (act === 'save') saveBoardExplicit(); else if (act === 'png') exportPNG(); else if (act === 'json') exportJSON(); else if (act === 'import') $('#file-input').click();
     });
     $('#file-input').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0]; if (!f) return;
@@ -1201,6 +1407,7 @@
     var th = LS.get('halo.theme', null);
     if (th !== 'dark' && th !== 'light') th = self.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     bind();
+    try { S.coarse = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches); } catch (err) { S.coarse = false; }
     resize();
     setTheme(th);
     var opened = false;
@@ -1391,10 +1598,18 @@
     setTimeout(function () { old.forEach(function (c) { c.close(); }); }, 150);
     L.room = null; L.key = null; L.topic = '';
   }
+  function relaysAllowed() {
+    try { return localStorage.getItem('halo.norelay') !== '1'; } catch (e) { return true; }
+  }
   async function connectRoom(room) {
     if (L.room && room && L.room.id === room.id) return;
     disconnectRelays();
     if (!room) { updateBadge(); return; }
+    if (!relaysAllowed()) {
+      L.room = room; L.topic = 'halo-wb/v1/' + room.id; L.key = null;
+      updateBadge();
+      return;
+    }
     var gen = ++L.gen;
     L.room = room; L.topic = 'halo-wb/v1/' + room.id;
     updateBadge();
