@@ -229,12 +229,30 @@
     return false;
   }
 
-  // top-most hit (frames sit behind everything else)
-  function hitTop(items, x, y, tol) {
-    var byId = mapById(items), i;
-    for (i = items.length - 1; i >= 0; i--) if (items[i].type !== 'frame' && hitItem(items[i], x, y, tol, byId)) return items[i];
-    for (i = items.length - 1; i >= 0; i--) if (items[i].type === 'frame' && hitItem(items[i], x, y, tol, byId)) return items[i];
-    return null;
+  // Generous grab radius for thin marks. opt: { minRadius, maxBox } in world units.
+  // Strokes and arrows use at least minRadius along their path. Small ones are also
+  // grabbable anywhere inside their box, so a doodle can be pulled without pixel-aiming.
+  function hitOne(it, x, y, tol, byId, opt) {
+    var t = tol;
+    if (opt && opt.minRadius && (it.type === 'stroke' || it.type === 'arrow')) t = Math.max(tol, opt.minRadius);
+    if (hitItem(it, x, y, t, byId)) return true;
+    if (!opt || !opt.minRadius || (it.type !== 'stroke' && it.type !== 'arrow')) return false;
+    var b = boundsOf(it, byId);
+    var limit = opt.maxBox == null ? opt.minRadius * 8 : opt.maxBox;
+    if (b.w > limit || b.h > limit) return false;
+    var m = opt.minRadius;
+    return x >= b.x - m && x <= b.x + b.w + m && y >= b.y - m && y <= b.y + b.h + m;
+  }
+  // Top-most first, then the items underneath (for cycling overlapping objects). Frames last.
+  function hitStack(items, x, y, tol, opt) {
+    var byId = mapById(items), out = [], i;
+    for (i = items.length - 1; i >= 0; i--) if (items[i].type !== 'frame' && hitOne(items[i], x, y, tol, byId, opt)) out.push(items[i]);
+    for (i = items.length - 1; i >= 0; i--) if (items[i].type === 'frame' && hitOne(items[i], x, y, tol, byId, opt)) out.push(items[i]);
+    return out;
+  }
+  function hitTop(items, x, y, tol, opt) {
+    var stack = hitStack(items, x, y, tol, opt);
+    return stack.length ? stack[0] : null;
   }
   // first node an arrow can attach to (stickies, shapes, text; never frames/strokes/arrows)
   function snapTarget(items, x, y, tol, excludeId) {
@@ -256,14 +274,18 @@
         var e = arrowEnds(it, byId);
         return { kind: 'arrow', item: it, rect: boundsOf(it, byId), handles: [{ name: 'p1', x: e.p1.x, y: e.p1.y }, { name: 'p2', x: e.p2.x, y: e.p2.y }] };
       }
-      if (it.type === 'stroke') return { kind: 'stroke', item: it, rect: boundsOf(it, byId), handles: [] };
+      if (it.type === 'stroke') {
+        var sr = boundsOf(it, byId);
+        return { kind: 'stroke', item: it, rect: sr, handles: [{ name: 'move', x: sr.x + sr.w / 2, y: sr.y + sr.h / 2 }] };
+      }
       var r = rectOf(it), names;
       if (it.type === 'text') names = ['w', 'e'];
       else names = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
       var pos = { nw: [0, 0], n: [0.5, 0], ne: [1, 0], e: [1, 0.5], se: [1, 1], s: [0.5, 1], sw: [0, 1], w: [0, 0.5] };
       return { kind: 'rect', item: it, rect: r, handles: names.map(function (n) { return { name: n, x: r.x + r.w * pos[n][0], y: r.y + r.h * pos[n][1] }; }) };
     }
-    return { kind: 'multi', rect: unionRects(sel.map(function (i) { return boundsOf(i, byId); })), handles: [] };
+    var mr = unionRects(sel.map(function (i) { return boundsOf(i, byId); }));
+    return { kind: 'multi', rect: mr, handles: mr ? [{ name: 'move', x: mr.x + mr.w / 2, y: mr.y + mr.h / 2 }] : [] };
   }
 
   function resizeRect(r, handle, dx, dy, min) {
@@ -428,6 +450,22 @@
     var moved = this.board.items.filter(function (i) { return ids.has(i.id); });
     this.board.items = moved.concat(rest);
   };
+  // Move the selection one step in paint order. +1 draws later (in front). Keeps relative order.
+  function shiftOrder(items, ids, dir) {
+    var arr = items.slice();
+    if (dir > 0) {
+      for (var i = arr.length - 2; i >= 0; i--) {
+        if (ids.has(arr[i].id) && !ids.has(arr[i + 1].id)) { var t = arr[i]; arr[i] = arr[i + 1]; arr[i + 1] = t; }
+      }
+    } else {
+      for (var j = 1; j < arr.length; j++) {
+        if (ids.has(arr[j].id) && !ids.has(arr[j - 1].id)) { var u = arr[j]; arr[j] = arr[j - 1]; arr[j - 1] = u; }
+      }
+    }
+    return arr;
+  }
+  Store.prototype.bringForward = function (ids) { this.board.items = shiftOrder(this.board.items, ids, 1); };
+  Store.prototype.sendBackward = function (ids) { this.board.items = shiftOrder(this.board.items, ids, -1); };
   Store.prototype.replaceItems = function (items) {
     this.board.items = items; this.undoStack = []; this.redoStack = []; this.depth = 0; this.txn = null;
   };
@@ -546,7 +584,7 @@
     sanitizeItem: sanitizeItem, sanitizeBoard: sanitizeBoard, createBoard: createBoard,
     center: center, isNode: isNode, boundaryPoint: boundaryPoint, mapById: mapById, arrowEnds: arrowEnds,
     rectOf: rectOf, boundsOf: boundsOf, unionRects: unionRects, contentBounds: contentBounds, rectsIntersect: rectsIntersect,
-    rectContains: rectContains, distToSegment: distToSegment, hitItem: hitItem, hitTop: hitTop, snapTarget: snapTarget,
+    rectContains: rectContains, distToSegment: distToSegment, hitItem: hitItem, hitTop: hitTop, hitStack: hitStack, snapTarget: snapTarget,
     selectionInfo: selectionInfo, resizeRect: resizeRect, prepareMove: prepareMove, applyMove: applyMove, cloneItems: cloneItems,
     Store: Store, wrapLines: wrapLines, fitText: fitText, layoutText: layoutText,
     encodeShare: encodeShare, decodeShare: decodeShare, parseShareHash: parseShareHash, reorderBy: reorderBy
